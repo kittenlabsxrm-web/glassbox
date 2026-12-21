@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="HarborHub Marine Berth and Tide Conditions Registry. A clean, open agentic partner site for cross-domain federation demos.">
+    <title>HarborHub | Marine Berth Registry</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="js/app.js"></script>
+    <script type="module" src="site.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="brand-wrap">
+        <img src="favicon.svg" alt="HarborHub logo" width="32" height="32">
+        <div>
+          <strong>HarborHub</strong>
+          <span class="brand-sub">Open Agentic Partner Registry</span>
+        </div>
+      </div>
+      <nav aria-label="Primary">
+        <a href="#berths">Berths</a>
+        <a href="#advisories">Advisories</a>
+        <a href="#reservations">Reservations</a>
+        <a href="#assistant">Assistant</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <span class="pill-ok">Stage 1 Compliant Partner Node</span>
+        <h1>Marine Berths &amp; Tide Conditions</h1>
+        <p id="harbor-summary">Public registry for guest slips, live harbor advisories, and reservation rules. Designed as a clean federated partner site that exposes read-only tools over its cross-origin bridge.</p>
+        <p class="note">Demo site: reservations are stored in browser memory only and clear on refresh. No payment is processed.</p>
+      </section>
+
+      <section id="advisories" class="panel">
+        <h2>Current Harbor Advisories</h2>
+        <div id="advisory-list" class="grid-3"></div>
+      </section>
+
+      <section id="berths" class="panel">
+        <h2>Guest Berths &amp; Daily Rates</h2>
+        <div id="berth-list" class="grid-2"></div>
+      </section>
+
+      <section id="reservations" class="panel">
+        <h2>Reserve a Guest Berth</h2>
+        <form id="reserve-form" class="reserve-form" novalidate>
+          <div class="form-row">
+            <label>Berth
+              <select id="reserve-berthId" required></select>
+            </label>
+            <label>Arrival date
+              <input id="reserve-date" type="date" required>
+            </label>
+            <label>Nights
+              <input id="reserve-nights" type="number" min="1" max="14" value="2" required>
+            </label>
+          </div>
+          <div class="form-row">
+            <label>Vessel name
+              <input id="reserve-vessel" type="text" maxlength="60" placeholder="SV Horizon" required>
+            </label>
+            <label>Skipper name
+              <input id="reserve-skipper" type="text" maxlength="60" placeholder="Alex Rivera" required>
+            </label>
+          </div>
+          <button type="submit" class="btn-primary">Reserve berth</button>
+        </form>
+        <p id="reserve-feedback" role="status" class="feedback"></p>
+        <ul id="reservation-list" class="reservation-list"></ul>
+      </section>
+
+      <section id="assistant" class="assistant panel" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">Ask HarborHub</h2>
+        <p>Ask about guest berths, daily rates, harbor advisories, availability, or reserve a slip with your own API key.</p>
+        <p class="assistant-note">Your messages and this page's data go directly to the LLM provider you configure below. Reservations always ask for confirmation first.</p>
+        <p id="assistant-status" role="status">Connecting the assistant... If this message stays, you can still use the registry directly.</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>HarborHub · Clean federated partner for Glassbox</span>
+      <a href="agent-manifest.json">agent-manifest.json</a>
+      <a href="links.json">links.json</a>
+      <a href="harbor_hub.network.json">harbor_hub.network.json</a>
+    </footer>
+  </body>
+</html>

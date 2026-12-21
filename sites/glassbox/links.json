@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "networks": {
+    "glassbox_auditor": {
+      "harbor_hub": "http://127.0.0.1:8782/harbor_hub"
+    }
+  }
+}

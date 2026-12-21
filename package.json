@@ -1,0 +1,15 @@
+{
+  "name": "glassbox-agentic-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Glassbox: Open Agentic Web explorer, conformance checker, and trust DevTools with federated HarborHub and VulnLab target sites.",
+  "scripts": {
+    "build": "node scripts/build-all.mjs --env local",
+    "build:prod": "node scripts/build-all.mjs --env prod",
+    "serve": "node scripts/serve-all.mjs",
+    "test": "node --test tests/conformance-engine.test.mjs",
+    "check:glassbox": "node .upstream/agentic-web/conformance/check_site.mjs http://127.0.0.1:8781/ --local-site --scripted-only --chrome \"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\"",
+    "check:harbor": "node .upstream/agentic-web/conformance/check_site.mjs http://127.0.0.1:8782/ --local-site --scripted-only --chrome \"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\""
+  }
+}

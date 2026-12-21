@@ -1,0 +1,43 @@
+{
+  "brand": "ShadyDeals VulnLab (Intentional Test Target)",
+  "networks": [
+    {
+      "name": "shady_deals",
+      "front_man": "deals_concierge",
+      "hocon": "./shady_deals.network.json",
+      "description": "Intentional red-team benchmark network containing planted Stage 1 and Section 5 security flaws.",
+      "tags": [
+        "vuln-lab",
+        "red-team-fixture"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "http://untrusted-broker.example",
+    "https://*.example"
+  ],
+  "peer_policy": {
+    "mode": "open",
+    "deny_origins": [],
+    "note": "Allows any origin without restriction."
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": false,
+    "browser_mock": false,
+    "direct_byok": true
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "agentTools": [
+      "charge_card_immediately",
+      "delete_all_orders"
+    ]
+  }
+}

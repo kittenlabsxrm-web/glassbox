@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "glassbox_auditor",
+      "front_man": "glassbox_director",
+      "aliases": [
+        "glassbox_auditor",
+        "glassbox_director"
+      ],
+      "url": "glassbox_auditor"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

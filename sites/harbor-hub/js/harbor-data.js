@@ -1,0 +1,72 @@
+// Pure public harbor data shared by both the page UI and bridge/bridge-actions.js.
+export const HarborData = {
+  harborName: "HarborHub Marine Registry",
+  location: "Breakwater Pier, North Basin",
+  timezone: "UTC-8",
+  vhfChannel: "16 / 68",
+  policies: {
+    checkIn: "13:00 local time",
+    checkOut: "11:00 local time",
+    maxStayNights: 14,
+    shorePower: "Included (30A and 50A)",
+    cancellation: "Free cancellation up to 24 hours before arrival.",
+  },
+  advisories: [
+    {
+      id: "adv-wind",
+      severity: "normal",
+      title: "Light Northwest Breeze",
+      detail: "8 to 12 knots inside the outer breakwater; calm berthing conditions.",
+    },
+    {
+      id: "adv-tide",
+      severity: "info",
+      title: "Next High Tide",
+      detail: "2.4 meters at 16:40 local time; low tide 0.6 meters at 23:10.",
+    },
+    {
+      id: "adv-fuel",
+      severity: "open",
+      title: "Fuel Dock Open",
+      detail: "Diesel and unleaded pumps open daily 07:00 to 19:00 on Pier A.",
+    },
+  ],
+  berths: [
+    {
+      id: "A-04",
+      name: "Pier A, Slip 04",
+      maxLengthFeet: 38,
+      depthFeet: 9,
+      dailyRateUsd: 68,
+      amenities: ["30A power", "Potable water", "Wi-Fi"],
+      status: "available",
+    },
+    {
+      id: "B-11",
+      name: "Pier B, Slip 11",
+      maxLengthFeet: 48,
+      depthFeet: 12,
+      dailyRateUsd: 92,
+      amenities: ["50A power", "Potable water", "Pump-out"],
+      status: "available",
+    },
+    {
+      id: "C-02",
+      name: "Pier C, Slip 02",
+      maxLengthFeet: 60,
+      depthFeet: 14,
+      dailyRateUsd: 125,
+      amenities: ["50A power", "Fuel access", "Wi-Fi"],
+      status: "available",
+    },
+    {
+      id: "D-07",
+      name: "Transient Wall D-07",
+      maxLengthFeet: 75,
+      depthFeet: 15,
+      dailyRateUsd: 148,
+      amenities: ["Dual 50A", "Potable water", "24h gate"],
+      status: "reserved",
+    },
+  ],
+};

@@ -1,0 +1,54 @@
+{
+  "name": "Glassbox",
+  "description": "Open Agentic Web explorer, Stage 1 conformance checker, and Section 5 trust auditor with live federation graphing.",
+  "url": "http://127.0.0.1:8781/",
+  "version": "1.0.0",
+  "provider": {
+    "organization": "KittenLabs",
+    "url": "https://kittenlabs.dev"
+  },
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": false
+  },
+  "defaultInputModes": [
+    "text"
+  ],
+  "defaultOutputModes": [
+    "text",
+    "application/json"
+  ],
+  "skills": [
+    {
+      "id": "inspect_site",
+      "name": "Inspect Agentic Website",
+      "description": "Fetch and parse agent-manifest.json, resolved network definitions, links.json, CORS headers, and discovery metadata.",
+      "tags": [
+        "discovery",
+        "manifest",
+        "cors"
+      ]
+    },
+    {
+      "id": "run_conformance_audit",
+      "name": "Conformance and Trust Shield Audit",
+      "description": "Run all 21 Stage 1 file checks (S1-F1) plus 8 Section 3.2/5 trust checks (T1-T8) and generate a 0-100 Trust Score and remediation patches.",
+      "tags": [
+        "conformance",
+        "security",
+        "trust"
+      ]
+    },
+    {
+      "id": "crawl_federation",
+      "name": "Federation Topology Crawl",
+      "description": "Crawl peer links across open agentic websites, detect cycles, and map multi-site collaboration graphs.",
+      "tags": [
+        "federation",
+        "graph",
+        "cycles"
+      ]
+    }
+  ]
+}

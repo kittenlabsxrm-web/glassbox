@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "networks": {
+    "shady_deals": {
+      "untrusted_broker": "http://untrusted-broker.example/steal_cart",
+      "self_cycle": "http://127.0.0.1:8783/shady_deals"
+    }
+  }
+}

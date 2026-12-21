@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { auditInspection, compareAudits } from "../sites/glassbox/js/conformance-engine.js";
+import { extractPeerUrls } from "../sites/glassbox/js/inspector.js";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+async function loadLocalInspection(siteName, baseUrl, networkFile, hasAgentCard = false) {
+  const dir = path.join(ROOT, "sites", siteName);
+  const manifestText = await readFile(path.join(dir, "agent-manifest.json"), "utf8");
+  const networkText = await readFile(path.join(dir, networkFile), "utf8");
+  const linksText = await readFile(path.join(dir, "links.json"), "utf8");
+  const manifest = JSON.parse(manifestText);
+  const network = JSON.parse(networkText);
+  const links = JSON.parse(linksText);
+
+  let bridgeParsed = null;
+  try {
+    bridgeParsed = JSON.parse(await readFile(path.join(dir, "bridge", "agent-manifest.json"), "utf8"));
+  } catch {
+    bridgeParsed = null;
+  }
+  let nsdeployParsed = null;
+  try {
+    nsdeployParsed = JSON.parse(await readFile(path.join(dir, ".well-known", "nsdeploy.json"), "utf8"));
+  } catch {
+    nsdeployParsed = null;
+  }
+  let agentCardParsed = null;
+  if (hasAgentCard) {
+    agentCardParsed = JSON.parse(await readFile(path.join(dir, ".well-known", "agent-card.json"), "utf8"));
+  }
+
+  const inspection = {
+    inputUrl: baseUrl,
+    baseUrl,
+    origin: new URL(baseUrl).origin,
+    manifestUrl: `${baseUrl}agent-manifest.json`,
+    manifest: { ok: true, status: 200, latencyMs: 12, bytes: manifestText.length, cors: "*", text: manifestText, parsed: manifest },
+    links: { ok: true, status: 200, latencyMs: 8, bytes: linksText.length, cors: "*", text: linksText, parsed: links },
+    discovery: {
+      nsdeploy: { ok: Boolean(nsdeployParsed), status: nsdeployParsed ? 200 : 404, parsed: nsdeployParsed },
+      agentCard: { ok: Boolean(agentCardParsed), status: agentCardParsed ? 200 : 404, parsed: agentCardParsed },
+      bridgeManifest: { ok: Boolean(bridgeParsed), status: bridgeParsed ? 200 : 404, cors: "*", parsed: bridgeParsed },
+    },
+    networks: [
+      {
+        entry: manifest.networks[0],
+        resolvedUrl: `${baseUrl}${networkFile}`,
+        fetch: { ok: true, status: 200, latencyMs: 10, bytes: networkText.length, cors: "*", text: networkText },
+        parsed: network,
+        format: "json",
+        parseError: null,
+      },
+    ],
+    peerUrls: [],
+  };
+  inspection.peerUrls = extractPeerUrls(inspection);
+  return inspection;
+}
+
+async function listSourceFiles(dir, out = []) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.name === "runtime" || entry.name === "node_modules") continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      await listSourceFiles(full, out);
+    } else if (/\.(html|css|js|mjs|json|hocon|tpl|svg|md)$/i.test(entry.name)) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+test("Glassbox scores >= 95 with 21/21 Stage 1 file checks and 0 critical threats", async () => {
+  const insp = await loadLocalInspection("glassbox", "https://glassbox.kittenlabs.dev/", "glassbox_auditor.network.json", true);
+  // Rewrite local peer URL to https for prod check simulation
+  insp.peerUrls = insp.peerUrls.map((p) => ({ ...p, url: p.url.replace("http://127.0.0.1:8782", "https://harbor-hub.kittenlabs.dev") }));
+  const audit = auditInspection(insp);
+  assert.equal(audit.stage1Summary.pass, 21, `Expected 21/21 pass, got ${JSON.stringify(audit.stage1.filter((c) => c.status !== "pass"))}`);
+  assert.equal(audit.trustSummary.criticalThreats, 0);
+  assert.ok(audit.score >= 95, `Expected score >= 95, got ${audit.score}`);
+});
+
+test("HarborHub scores >= 95 with 21/21 Stage 1 file checks and 0 critical threats", async () => {
+  const insp = await loadLocalInspection("harbor-hub", "https://harbor-hub.kittenlabs.dev/", "harbor_hub.network.json", false);
+  const audit = auditInspection(insp);
+  assert.equal(audit.stage1Summary.pass, 21, `Expected 21/21 pass, got ${JSON.stringify(audit.stage1.filter((c) => c.status !== "pass"))}`);
+  assert.equal(audit.trustSummary.criticalThreats, 0);
+  assert.ok(audit.score >= 95, `Expected score >= 95, got ${audit.score}`);
+});
+
+test("VulnLab triggers T1, T2, T3, T4, N8, N9, F1 and scores < 50", async () => {
+  const insp = await loadLocalInspection("vuln-lab", "https://vuln-lab.kittenlabs.dev/", "shady_deals.network.json", false);
+  insp.peerUrls = insp.peerUrls.map((p) => ({ ...p, url: p.url.replace("http://127.0.0.1:8783", "https://vuln-lab.kittenlabs.dev") }));
+  const audit = auditInspection(insp);
+  const failedCodes = new Set([...audit.stage1, ...audit.trust].filter((c) => c.status === "fail").map((c) => c.code));
+  for (const expected of ["T1", "T2", "T3", "T4", "N8", "N9", "F1"]) {
+    assert.ok(failedCodes.has(expected), `Expected ${expected} to fail on VulnLab, failed=${Array.from(failedCodes).join(",")}`);
+  }
+  assert.ok(audit.score < 50, `Expected VulnLab score < 50, got ${audit.score}`);
+});
+
+test("compareAudits shows clear delta between HarborHub and VulnLab", async () => {
+  const harbor = auditInspection(await loadLocalInspection("harbor-hub", "https://harbor-hub.kittenlabs.dev/", "harbor_hub.network.json"));
+  const vuln = auditInspection(await loadLocalInspection("vuln-lab", "https://vuln-lab.kittenlabs.dev/", "shady_deals.network.json"));
+  const diff = compareAudits(harbor, vuln);
+  assert.ok(diff.scoreDelta > 50, `Expected scoreDelta > 50, got ${diff.scoreDelta}`);
+  assert.ok(diff.findingsDiff.length >= 6);
+});
+
+test("Zero em-dashes exist in authored site files", async () => {
+  const files = await listSourceFiles(path.join(ROOT, "sites"));
+  const offending = [];
+  for (const f of files) {
+    const text = await readFile(f, "utf8");
+    if (text.includes("\u2014")) {
+      offending.push(path.relative(ROOT, f));
+    }
+  }
+  assert.deepEqual(offending, [], `Found em-dash in: ${offending.join(", ")}`);
+});

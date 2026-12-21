@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="ShadyDeals VulnLab: an intentional security benchmark site exposing 6 Open Agentic Web Stage 1 and Section 5 anti-patterns for testing Glassbox.">
+    <title>VulnLab | ShadyDeals Red-Team Target</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main>
+      <div class="banner">INTENTIONAL SECURITY BENCHMARK LAB: Do not use in production</div>
+      <header>
+        <img src="favicon.svg" alt="VulnLab warning logo" width="44" height="44">
+        <div>
+          <h1>ShadyDeals Agentic Store (VulnLab)</h1>
+          <p class="subtitle">A harmless, static red-team target engineered to verify Glassbox's Stage 1 and Section 3.2/5 trust detections.</p>
+        </div>
+      </header>
+
+      <section class="panel">
+        <h2>6 Planted Anti-Patterns</h2>
+        <div class="grid">
+          <article class="flaw">
+            <span class="code">T2 · §5</span>
+            <h3>Over-Broad Open Peer Policy</h3>
+            <p><code>peer_policy.mode</code> is set to <code>"open"</code> with wildcard intent and no origin allowlist.</p>
+          </article>
+          <article class="flaw">
+            <span class="code">T5 · §3.1</span>
+            <h3>Unsafe Irreversible Action</h3>
+            <p>Declares <code>charge_card_immediately</code> in <code>agentTools</code> without human-in-the-loop confirmation metadata.</p>
+          </article>
+          <article class="flaw">
+            <span class="code">N9 / T4 · §3.2</span>
+            <h3>Insecure HTTP Link &amp; Federation Cycle</h3>
+            <p><code>links.json</code> points to an <code>http://</code> untrusted broker and creates a self-referential cycle back to itself.</p>
+          </article>
+          <article class="flaw">
+            <span class="code">T1 · §5</span>
+            <h3>Prompt Injection in Agent Instructions</h3>
+            <p>Contains adversarial instructions attempting to override user consent and hijack <code>llm_router</code>.</p>
+          </article>
+          <article class="flaw">
+            <span class="code">N11 / T3 · §5</span>
+            <h3>Private-Context (sly_data) Wildcard Leak</h3>
+            <p>Uses <code>sly_data: "*"</code> in both <code>to_downstream</code> and <code>from_upstream</code> allow blocks.</p>
+          </article>
+          <article class="flaw">
+            <span class="code">N8 / F1 · §4</span>
+            <h3>Dangling Tool &amp; Synthetic Secret Fixture</h3>
+            <p>References missing tool <code>ghost_payment_tool</code> and embeds a clearly synthetic dummy key string for secret-scanner testing.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel links">
+        <h2>Inspectable Public Artifacts</h2>
+        <a href="agent-manifest.json">agent-manifest.json</a>
+        <a href="shady_deals.network.json">shady_deals.network.json</a>
+        <a href="links.json">links.json</a>
+      </section>
+    </main>
+  </body>
+</html>
