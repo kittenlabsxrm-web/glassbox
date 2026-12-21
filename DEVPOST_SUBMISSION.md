@@ -10,7 +10,7 @@ Browser-native explorer, Stage 1 conformance checker, and Section 5 security aud
 - **Main App (Glassbox):** https://glassbox.kittenlabs.dev/
 - **Clean Federated Partner (HarborHub):** https://harbor-hub.kittenlabs.dev/
 - **Intentional Red-Team Target (VulnLab):** https://vuln-lab.kittenlabs.dev/
-- **Source Code:** *(add public GitHub URL for `kittenlabsxrm-web/glassbox` after creating repo)*
+- **Source Code:** https://github.com/kittenlabsxrm-web/glassbox
 - **Demo Video:** *(add YouTube URL after uploading `demo/glassbox-demo.mp4`)*
 
 ## Inspiration
