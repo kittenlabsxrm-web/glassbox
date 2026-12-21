@@ -42,7 +42,7 @@ class GlassboxActions {
         },
         additionalProperties: false,
       },
-      execute: (args) => App.page.crawlFederation(args?.url || "self", args?.maxDepth || 2),
+      execute: (args) => App.page.crawlFederation(args?.url || "self", args?.maxDepth || 2, { sameOriginOnly: !args?.url }),
     });
 
     actions.register({

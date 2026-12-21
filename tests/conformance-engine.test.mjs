@@ -113,8 +113,9 @@ test("compareAudits shows clear delta between HarborHub and VulnLab", async () =
   assert.ok(diff.findingsDiff.length >= 6);
 });
 
-test("Zero em-dashes exist in authored site files", async () => {
+test("Zero em-dashes exist in authored site files and docs", async () => {
   const files = await listSourceFiles(path.join(ROOT, "sites"));
+  files.push(path.join(ROOT, "README.md"), path.join(ROOT, "DEVPOST_SUBMISSION.md"));
   const offending = [];
   for (const f of files) {
     const text = await readFile(f, "utf8");

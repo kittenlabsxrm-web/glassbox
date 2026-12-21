@@ -118,17 +118,19 @@ export class GlassboxPage {
     };
   }
 
-  async crawlFederation(rawUrl, maxDepth = 2) {
+  async crawlFederation(rawUrl, maxDepth = 2, options = {}) {
     let base;
     try {
       base = this.resolveUrlOrSelf(rawUrl);
     } catch (error) {
       return { ok: false, reason: error.message };
     }
-    const depth = Math.max(1, Math.min(3, Number(maxDepth) || 2));
+    const sameOriginOnly = Boolean(options.sameOriginOnly);
+    const depth = sameOriginOnly ? 0 : Math.max(1, Math.min(3, Number(maxDepth) || 2));
+    const maxNodes = sameOriginOnly ? 1 : 6;
     const federation = await SiteInspector.crawlFederation(base, {
       maxDepth: depth,
-      maxNodes: 6,
+      maxNodes,
       cache: this.inspections,
     });
     this.federations.set(base, federation);
@@ -435,7 +437,7 @@ export class GlassboxPage {
     if (sumEl) {
       sumEl.textContent = audit.stage1Summary.fail === 0 && audit.trustSummary.criticalThreats === 0
         ? "All core Stage 1 rules passed with zero critical or high Section 5 security threats."
-        : `Caught ${audit.stage1Summary.fail} Stage 1 failure(s) and ${audit.trustSummary.criticalThreats} critical/high security threat(s). Inspect the callout or Audit Checks tab.`;
+        : `Caught ${audit.stage1Summary.fail} Stage 1 failure(s) and ${audit.trustSummary.fail} Section 5 trust finding(s). Inspect the callout or Audit Checks tab.`;
     }
     if (s1El) s1El.textContent = `${audit.stage1Summary.pass}/${audit.stage1Summary.total} ${audit.stage1Summary.verdict}`;
     if (threatEl) {

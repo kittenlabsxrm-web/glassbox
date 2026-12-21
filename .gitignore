@@ -3,4 +3,6 @@ node_modules/
 .wrangler/
 .cf/
 test-artifacts/
+demo/tmp/
+demo/*.mp4
 .DS_Store
