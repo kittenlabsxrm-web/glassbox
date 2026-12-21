@@ -115,6 +115,21 @@ async function run() {
     })`);
     console.log("[qa] Glassbox initial:", JSON.stringify(gbState));
 
+    // Community preset: worldwideagenticweb.org -> 100 A+, 21/21, MCP card
+    await cdp.eval(`document.querySelector('[data-eco-url="https://worldwideagenticweb.org/"]')?.click()`);
+    await sleep(3200);
+    await cdp.eval(`document.querySelector('#verdict').scrollIntoView({ behavior: 'instant', block: 'start' })`);
+    await sleep(400);
+    const wwawState = await cdp.eval(`({
+      host: document.querySelector('#verdict-host')?.textContent,
+      score: document.querySelector('#trust-score-val')?.textContent,
+      grade: document.querySelector('#trust-grade-val')?.textContent,
+      s1: document.querySelector('#s1-summary-val')?.textContent,
+      mcpCardTitle: document.querySelector('[data-node-id^="mcp:"] .arch-node-title')?.textContent || '',
+    })`);
+    console.log("[qa] WWAW ecosystem check:", JSON.stringify(wwawState));
+    await cdp.shot("qa_wwaw.png");
+
     // VulnLab -> Fixes & Badge overlap check
     await cdp.eval(`document.querySelector('.scenario-card.vuln')?.click()`);
     await sleep(2200);
@@ -132,7 +147,11 @@ async function run() {
       const pr = pre ? pre.getBoundingClientRect() : r0;
       return { col0Right: Math.round(r0.right), preRight: Math.round(pr.right), col1Left: Math.round(r1.left), overlaps: pr.right > r1.left + 1 };
     })()`);
-    console.log("[qa] Fixes & Badge:", JSON.stringify({ ledgerCount, patchOverlap }));
+    const widgetCheck = await cdp.eval(`({
+      shadowText: document.querySelector('#live-badge-widget')?.shadowRoot?.textContent?.replace(/\\s+/g, ' ').trim() || '',
+      embedCode: document.querySelector('#badge-embed-code')?.textContent?.trim() || '',
+    })`);
+    console.log("[qa] Fixes & Badge:", JSON.stringify({ ledgerCount, patchOverlap, widgetCheck }));
     await cdp.shot("qa_fixes_badge.png");
 
     // Assistant chat vs settings overlap check
@@ -186,7 +205,7 @@ async function run() {
     const vlErrors = [...cdp.consoleErrors];
 
     console.log("[qa] Console errors:", JSON.stringify({ glassbox: gbErrors, harborHub: hbErrors, vulnLab: vlErrors }));
-    if (patchOverlap?.overlaps || chatSettingsCheck?.overlaps || gbErrors.length || hbErrors.length || vlErrors.length) {
+    if (patchOverlap?.overlaps || chatSettingsCheck?.overlaps || gbErrors.length || hbErrors.length || vlErrors.length || !wwawState.mcpCardTitle || !widgetCheck.shadowText.includes("Glassbox") || !widgetCheck.embedCode.includes("glassbox-badge")) {
       process.exitCode = 1;
     }
   } finally {

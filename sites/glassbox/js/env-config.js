@@ -26,5 +26,31 @@ export const SITE_ENV = {
       "url": "https://vuln-lab.kittenlabs.dev/",
       "description": "Intentional security benchmark exposing 6 Stage 1 and Section 5 vulnerabilities."
     }
+  ],
+  "communityPresets": [
+    {
+      "id": "wwaw",
+      "label": "worldwideagenticweb.org",
+      "tag": "Official · MCP",
+      "url": "https://worldwideagenticweb.org/"
+    },
+    {
+      "id": "harborlight",
+      "label": "Harborlight Library",
+      "tag": "Federated",
+      "url": "https://harborlight-2nu.pages.dev/"
+    },
+    {
+      "id": "petri",
+      "label": "Petri Bench",
+      "tag": "Auditor",
+      "url": "https://petri-agents.vercel.app/"
+    },
+    {
+      "id": "flightrights",
+      "label": "FlightRights Desk",
+      "tag": "Federated",
+      "url": "https://flightrights-desk.bedir-ai.workers.dev/"
+    }
   ]
 };

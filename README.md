@@ -19,9 +19,11 @@ Open Agentic Web (MVP Profile 0.3) replaces closed agent platforms with public J
 | Capability | What It Does |
 | --- | --- |
 | **4-Column Swimlane Topology Map** | Maps `1. Manifest` -> `2. Agents` -> `3. Tools & Actions` -> `4. Peers` using crisp HTML cards and responsive SVG Bezier connectors with bottom-rail routing for cross-column links. Click any node to inspect its full JSON definition. |
-| **Layer 1: Stage 1 Conformance (`S1-F1`)** | Runs all 21 file-level checks mirroring the official `cognizant-ai-labs/agentic-web` validator (`conformance/criteria.mjs`) directly in the browser, including browser-verified cross-origin CORS detection. |
+| **Layer 1: Stage 1 Conformance (`S1-F1`)** | Runs all 21 file-level checks mirroring the official `cognizant-ai-labs/agentic-web` validator (`conformance/criteria.mjs`) directly in the browser, including browser-verified cross-origin CORS detection and inline HTTPS MCP endpoints (such as `worldwideagenticweb.org`). |
 | **Layer 2: Trust Shield (`T1-T8`)** | Covers the Section 3.2 and Section 5 gaps outside Stage 1: prompt injection / router hijack scanning (`T1`), over-broad `peer_policy` (`T2`), wildcard `sly_data` leakage (`T3`), circular federation links (`T4`), irreversible action safety (`T5`), bridge exposure (`T6`), execution bounds (`T7`), and A2A discovery (`T8`). |
 | **Remediation Patches & SHA-256 Trust Badge** | Generates copy-ready JSON/header fix snippets for every failing rule, computes a Web Crypto SHA-256 attestation receipt, renders an embeddable SVG Trust Badge, and records session attestations. |
+| **Live `<glassbox-badge>` Web Component** | Ships a zero-dependency ES module widget at `/embed/glassbox-badge.js` so any Open Agentic Website can display a live, self-verifying trust pill with 1 line of HTML linking back to its full Glassbox report (`/?url=...`). |
+| **Live Ecosystem Quick-Audit** | One-click presets test Glassbox live against real community sites (`worldwideagenticweb.org`, Harborlight Library, Petri Bench, and FlightRights Desk) without sending any external traffic until clicked. |
 | **Side-by-Side Comparison** | Contrasts any two sites (for example, HarborHub `100 A+` vs VulnLab `0 F`) with a rule-by-rule diff table. |
 | **Zero-Key Studio + BYOK Multi-Agent Runtime** | Every visual inspector, topology, audit, patch, badge, and guided demo feature works with zero API key. Adding your own OpenAI-compatible key unlocks Glassbox's 3-agent network (`glassbox_director`, `security_auditor`, `attestation_publisher`), 5 grounded `website_*` actions, custom irreversible confirmation dialog, and consented cross-site calls to HarborHub. |
 | **Community Reusability** | Publishes a cross-origin read-only `bridge/bridge-actions.js` (`inspect_site`, `run_conformance_audit`) and an A2A `/.well-known/agent-card.json`. |
@@ -29,6 +31,17 @@ Open Agentic Web (MVP Profile 0.3) replaces closed agent platforms with public J
 ## Security & BYOK Guarantee
 
 Glassbox has **zero backend servers and zero API key storage**. When a visitor enters an OpenAI-compatible API key (Otari, OpenRouter, OpenAI, or compatible router) in the runtime settings, requests go **straight from the visitor's browser to the selected provider**, never to Glassbox's hosting.
+
+## Drop-In Trust Badge Widget
+
+Any Open Agentic Website can embed a live, browser-verified Glassbox Trust Badge with zero dependencies:
+
+```html
+<script type="module" src="https://glassbox.kittenlabs.dev/embed/glassbox-badge.js"></script>
+<glassbox-badge url="https://your-agentic-site.example/"></glassbox-badge>
+```
+
+The widget runs the audit directly in the visitor's browser (zero Glassbox backend traffic), supports `theme="light"` or `theme="dark"`, and links straight to the full Glassbox report at `/?url=...`.
 
 ## Local Development & Verification
 

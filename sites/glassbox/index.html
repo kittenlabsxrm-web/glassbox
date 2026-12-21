@@ -7,6 +7,7 @@
     <title>Glassbox | Open Agentic Web Inspector</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="styles.css">
+    <script type="module" src="embed/glassbox-badge.js"></script>
     <script type="module" src="js/app.js"></script>
     <script type="module" src="site.js"></script>
   </head>
@@ -39,6 +40,10 @@
 
         <div class="scenario-row">
           <div id="preset-bar" class="scenario-grid" aria-label="Example websites"></div>
+          <div class="ecosystem-strip" aria-label="Live community websites">
+            <span class="ecosystem-label">Live Ecosystem:</span>
+            <div id="community-bar" class="ecosystem-pills"></div>
+          </div>
           <div class="hero-meta">
             <p id="inspector-status" class="status-text" role="status">Ready. Self-inspecting Glassbox...</p>
             <button type="button" id="guided-demo-btn" class="link-btn">Run 1-click guided demo (no API key) &rarr;</button>
@@ -158,6 +163,18 @@
                 <button type="button" id="copy-badge-btn" class="btn btn-secondary">Copy SVG</button>
               </div>
               <pre id="badge-svg-code" class="code-box"></pre>
+
+              <div class="embed-block mt-20">
+                <div class="embed-head">
+                  <h3>Live <code>&lt;glassbox-badge&gt;</code> Web Component</h3>
+                  <button type="button" id="copy-embed-btn" class="btn btn-secondary">Copy 1-Line Embed</button>
+                </div>
+                <p class="muted">Zero-dependency widget that audits any Open Agentic Website directly in the visitor's browser.</p>
+                <div id="live-widget-preview" class="badge-preview">
+                  <glassbox-badge id="live-badge-widget" manual></glassbox-badge>
+                </div>
+                <pre id="badge-embed-code" class="code-box"></pre>
+              </div>
 
               <h3 class="mt-20">Session Attestations</h3>
               <div id="attestation-ledger" class="ledger-list"></div>

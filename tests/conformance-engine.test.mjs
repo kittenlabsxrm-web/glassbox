@@ -113,6 +113,65 @@ test("compareAudits shows clear delta between HarborHub and VulnLab", async () =
   assert.ok(diff.findingsDiff.length >= 6);
 });
 
+test("Inline HTTPS MCP tool passes N9, N10, T5; insecure HTTP MCP tool fails N9", async () => {
+  const makeInspection = (mcpUrl) => ({
+    inputUrl: "https://mcp-site.example/",
+    baseUrl: "https://mcp-site.example/",
+    origin: "https://mcp-site.example",
+    manifestUrl: "https://mcp-site.example/agent-manifest.json",
+    manifest: {
+      ok: true,
+      status: 200,
+      latencyMs: 10,
+      bytes: 200,
+      cors: "*",
+      text: "{}",
+      parsed: {
+        networks: [{ name: "mcp_demo", front_man: "guide", hocon: "mcp_demo.network.json" }],
+        llm_router: { base_url: "https://api.openai.com/v1", mock: false },
+        peer_policy: { mode: "closed" },
+        allowed_peers: ["https://mcp-site.example"],
+      },
+    },
+    links: { ok: false, status: 404, parsed: null, text: "" },
+    discovery: {
+      nsdeploy: { ok: false, status: 404, parsed: null },
+      agentCard: { ok: false, status: 404, parsed: null },
+      bridgeManifest: { ok: false, status: 404, parsed: null },
+    },
+    networks: [
+      {
+        entry: { name: "mcp_demo", front_man: "guide", hocon: "mcp_demo.network.json" },
+        resolvedUrl: "https://mcp-site.example/mcp_demo.network.json",
+        fetch: { ok: true, status: 200, latencyMs: 9, bytes: 200, cors: "*", text: "{}" },
+        format: "json",
+        parsed: {
+          max_steps: 10,
+          tools: [
+            { name: "guide", instructions: "Help users safely.", tools: ["reader"] },
+            { name: "reader", instructions: "Read homepage facts.", tools: [{ url: mcpUrl, tools: ["read_homepage"] }] },
+          ],
+        },
+      },
+    ],
+    peerUrls: [],
+  });
+
+  const clean = auditInspection(makeInspection("https://worldwideagenticweb.org/wwaw-content/mcp"));
+  assert.equal(clean.stage1Summary.pass, 21, `Expected 21/21 pass, got ${JSON.stringify(clean.stage1.filter((c) => c.status !== "pass"))}`);
+  assert.equal(clean.trust.find((c) => c.code === "T5")?.status, "pass");
+  assert.equal(clean.score, 100);
+  assert.equal(clean.grade, "A+");
+
+  const insecure = auditInspection(makeInspection("http://insecure-mcp.example/mcp"));
+  assert.equal(insecure.stage1.find((c) => c.code === "N9")?.status, "fail");
+});
+
+test("glassbox-badge Web Component exports cleanly in Node", async () => {
+  const mod = await import("../sites/glassbox/embed/glassbox-badge.js");
+  assert.equal(typeof mod.GlassboxBadge, "function");
+});
+
 test("Zero em-dashes exist in authored site files and docs", async () => {
   const files = await listSourceFiles(path.join(ROOT, "sites"));
   files.push(path.join(ROOT, "README.md"), path.join(ROOT, "DEVPOST_SUBMISSION.md"));

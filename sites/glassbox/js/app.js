@@ -236,6 +236,7 @@ export class GlassboxPage {
     const crawlBtn = document.querySelector("#crawl-btn");
     const demoBtn = document.querySelector("#guided-demo-btn");
     const presetContainer = document.querySelector("#preset-bar");
+    const communityContainer = document.querySelector("#community-bar");
     const graphEl = document.querySelector("#federation-graph");
 
     this.graph = new FederationGraph(graphEl, (node) => this.showNodeDrawer(node));
@@ -262,6 +263,24 @@ export class GlassboxPage {
           await this.inspectSite(preset.url);
         });
         presetContainer.append(card);
+      }
+    }
+
+    if (communityContainer && Array.isArray(SITE_ENV.communityPresets)) {
+      communityContainer.textContent = "";
+      for (const item of SITE_ENV.communityPresets) {
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "eco-pill";
+        pill.dataset.ecoUrl = item.url;
+        pill.innerHTML = `${escapeHtml(item.label)} <small>${escapeHtml(item.tag)}</small>`;
+        pill.addEventListener("click", async () => {
+          if (urlInput) urlInput.value = item.url;
+          this.setStatus(`Analyzing ${item.label}...`);
+          const res = await this.inspectSite(item.url);
+          if (!res.ok) this.setStatus(`Error: ${res.reason}`);
+        });
+        communityContainer.append(pill);
       }
     }
 
@@ -341,6 +360,17 @@ export class GlassboxPage {
       }
     });
 
+    document.querySelector("#copy-embed-btn")?.addEventListener("click", async () => {
+      const code = document.querySelector("#badge-embed-code")?.textContent || "";
+      if (!code) return;
+      try {
+        await navigator.clipboard.writeText(code);
+        this.setStatus("Copied <glassbox-badge> 1-line embed snippet to clipboard.");
+      } catch {
+        this.setStatus("Embed snippet generated below (copy manually).");
+      }
+    });
+
     document.querySelector("#run-compare-btn")?.addEventListener("click", async () => {
       await this.compareSites(`${SITE_ENV.harborOrigin}/`, `${SITE_ENV.vulnOrigin}/`);
     });
@@ -356,11 +386,26 @@ export class GlassboxPage {
       });
     });
 
-    // IMPORTANT (P5 page.partner): On initial load, ONLY inspect same-origin!
+    // IMPORTANT (P5 page.partner): On initial load at "/", ONLY inspect same-origin!
+    // External inspection happens only on explicit user click or explicit ?url= deep link.
     const selfUrl = `${window.location.origin}/`;
-    if (urlInput) urlInput.value = selfUrl;
-    this.inspectSite(selfUrl).catch((err) => {
-      this.setStatus(`Startup self-inspection failed: ${err.message}`);
+    const queryUrl = new URLSearchParams(window.location.search).get("url");
+    let startUrl = selfUrl;
+    if (queryUrl) {
+      try {
+        const candidate = siteBaseUrl(queryUrl);
+        const parsed = new URL(candidate);
+        const isLoopback = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost" || parsed.hostname === "[::1]";
+        if ((parsed.protocol === "https:" || isLoopback) && !parsed.hostname.toLowerCase().endsWith(".invalid")) {
+          startUrl = candidate;
+        }
+      } catch {
+        startUrl = selfUrl;
+      }
+    }
+    if (urlInput) urlInput.value = startUrl;
+    this.inspectSite(startUrl).catch((err) => {
+      this.setStatus(`Startup inspection failed: ${err.message}`);
     });
   }
 
@@ -382,6 +427,9 @@ export class GlassboxPage {
 
     document.querySelectorAll(".scenario-card").forEach((card) => {
       card.classList.toggle("active", card.dataset.presetUrl === this.activeUrl);
+    });
+    document.querySelectorAll(".eco-pill").forEach((pill) => {
+      pill.classList.toggle("active", pill.dataset.ecoUrl === this.activeUrl);
     });
 
     if (this.graph) {
@@ -572,6 +620,15 @@ export class GlassboxPage {
       if (svgOutEl) svgOutEl.textContent = svg;
       if (!this.lastBadgeReceipt || this.lastBadgeReceipt.targetUrl !== audit.targetUrl) {
         this.lastBadgeReceipt = receipt;
+      }
+      const liveWidget = document.querySelector("#live-badge-widget");
+      if (liveWidget && typeof liveWidget.setResult === "function") {
+        liveWidget.setResult(audit, receipt);
+      }
+      const embedCodeEl = document.querySelector("#badge-embed-code");
+      if (embedCodeEl) {
+        const scriptOrigin = "https://glassbox.kittenlabs.dev";
+        embedCodeEl.textContent = `<script type="module" src="${scriptOrigin}/embed/glassbox-badge.js"></script>\n<glassbox-badge url="${audit.targetUrl}"></glassbox-badge>`;
       }
     }
   }

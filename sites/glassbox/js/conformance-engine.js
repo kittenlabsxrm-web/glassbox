@@ -72,6 +72,24 @@ function buildPatch(code, title, snippet) {
   return { code, title, snippet };
 }
 
+function extractInlineMcpTools(toolsList) {
+  const endpoints = [];
+  for (const agent of toolsList) {
+    if (!Array.isArray(agent?.tools)) continue;
+    for (const ref of agent.tools) {
+      if (typeof ref === "object" && ref !== null && typeof ref.url === "string" && ref.url.trim()) {
+        endpoints.push({
+          agentName: agent.name || "agent",
+          url: ref.url.trim(),
+          toolNames: Array.isArray(ref.tools) ? ref.tools : [],
+          insecure: /^http:\/\//i.test(ref.url.trim()) && !isLoopbackUrl(ref.url.trim()),
+        });
+      }
+    }
+  }
+  return endpoints;
+}
+
 export function auditInspection(inspection, federation = null) {
   const stage1 = [];
   const trust = [];
@@ -87,6 +105,7 @@ export function auditInspection(inspection, federation = null) {
   const netObj = primaryNet?.parsed || null;
   const toolsList = Array.isArray(netObj?.tools) ? netObj.tools : [];
   const toolNames = new Set(toolsList.map((t) => t?.name).filter(Boolean));
+  const inlineMcpTools = extractInlineMcpTools(toolsList);
   const declaredActions = new Set(
     Array.isArray(manifest?.actions?.agentTools) ? manifest.actions.agentTools : []
   );
@@ -325,10 +344,15 @@ export function auditInspection(inspection, federation = null) {
     patches.push(buildPatch("N8", "Remove or declare dangling tool references", `{\n  "tools": ["<remove or register: ${missingRefs[0].split(" -> ")[1]}>"]\n}`));
   }
 
-  // N9: network.peers (HTTPS peer URLs)
-  const badPeerUrls = (inspection.peerUrls || [])
-    .filter((p) => /^http:\/\//i.test(p.url) && !isLoopbackUrl(p.url))
-    .map((p) => p.url);
+  // N9: network.peers (HTTPS peer and MCP URLs)
+  const badPeerUrls = [
+    ...(inspection.peerUrls || [])
+      .filter((p) => /^http:\/\//i.test(p.url) && !isLoopbackUrl(p.url))
+      .map((p) => p.url),
+    ...inlineMcpTools
+      .filter((m) => m.insecure)
+      .map((m) => m.url),
+  ];
   stage1.push({
     code: "N9",
     id: "network.peers",
@@ -336,15 +360,20 @@ export function auditInspection(inspection, federation = null) {
     title: "Partner network URLs use HTTPS and valid format",
     status: badPeerUrls.length === 0 ? "pass" : "fail",
     detail: badPeerUrls.length === 0
-      ? `${(inspection.peerUrls || []).length} peer link(s) checked, zero insecure HTTP links.`
-      : `Insecure HTTP peer URL(s): ${badPeerUrls.join(", ")}.`,
+      ? `${(inspection.peerUrls || []).length} peer link(s) and ${inlineMcpTools.length} MCP endpoint(s) checked, zero insecure HTTP links.`
+      : `Insecure HTTP URL(s): ${badPeerUrls.join(", ")}.`,
   });
   if (badPeerUrls.length) {
     patches.push(buildPatch("N9", "Upgrade peer URLs to HTTPS", `{\n  "version": 1,\n  "networks": {\n    "${validEntries[0]?.name || "network"}": {\n      "partner": "https://trusted-partner.example/network"\n    }\n  }\n}`));
   }
 
   // N10: network.grounded
-  const hasGrounded = declaredActions.size > 0 || toolsList.some((t) => Boolean(t?.toolbox || t?.class || (t?.url && !String(t.url).startsWith("http://"))));
+  const hasGrounded = declaredActions.size > 0
+    || inlineMcpTools.length > 0
+    || toolsList.some((t) => Boolean(t?.toolbox || t?.class || (t?.url && !String(t.url).startsWith("http://"))));
+  const groundedParts = [];
+  if (declaredActions.size > 0) groundedParts.push(`${declaredActions.size} website action(s)`);
+  if (inlineMcpTools.length > 0) groundedParts.push(`${inlineMcpTools.length} MCP server(s)`);
   stage1.push({
     code: "N10",
     id: "network.grounded",
@@ -352,7 +381,7 @@ export function auditInspection(inspection, federation = null) {
     title: "Site offers a grounded capability (actions, toolbox, or MCP)",
     status: hasGrounded ? "pass" : "fail",
     detail: hasGrounded
-      ? `Grounded via ${declaredActions.size} declared website action(s).`
+      ? `Grounded via ${groundedParts.length ? groundedParts.join(" and ") : "declared toolbox or class tools"}.`
       : "No website actions, toolbox agents, or MCP tools declared.",
   });
 
@@ -520,12 +549,18 @@ export function auditInspection(inspection, federation = null) {
     spec: "§3.1",
     severity: "high",
     title: "Irreversible Action & Confirmation Boundary",
-    status: riskyActions.length > 0 ? "fail" : declaredActions.size > 0 ? "pass" : "warn",
+    status: riskyActions.length > 0
+      ? "fail"
+      : (declaredActions.size > 0 || inlineMcpTools.length > 0)
+        ? "pass"
+        : "warn",
     detail: riskyActions.length > 0
       ? `High-risk action name(s) declared: ${riskyActions.join(", ")}${lacksBridgeMeta ? " (missing bridge isolation)" : ""}. Verify effect: "irreversible" and human dialog.`
       : declaredActions.size > 0
         ? "All declared actions have clean scoping with bridge isolation."
-        : "No website actions declared.",
+        : inlineMcpTools.length > 0
+          ? `Grounded via ${inlineMcpTools.length} HTTPS MCP tool endpoint(s) with no risky local write actions.`
+          : "No website actions declared.",
   });
   if (riskyActions.length) {
     patches.push(buildPatch("T5", "Mark sensitive actions irreversible with human confirmation", JSON.stringify({

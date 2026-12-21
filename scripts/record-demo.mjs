@@ -25,27 +25,27 @@ const VIEW_H = 900;
 const SCENES = [
   {
     id: "01_intro",
-    text: "Meet Glassbox: browser-native DevTools for the Open Agentic Web. Opening the live site runs a real self-audit straight over HTTPS and CORS, scoring 100 out of 100 with all 21 Stage 1 checks passing and zero security threats.",
+    text: "Meet Glassbox: browser-native DevTools for the Open Agentic Web. Opening the live site runs a self-audit over HTTPS and CORS, scoring 100 out of 100 with all 21 Stage 1 checks passing and zero security threats.",
   },
   {
-    id: "02_topology",
-    text: "Below the verdict, Glassbox renders a four-column architecture map from manifest to agents, grounded tools, and remote peers. Click any card to inspect its raw JSON definition, including irreversible actions marked as asking the visitor first.",
+    id: "02_ecosystem_mcp",
+    text: "Glassbox works on real ecosystem sites right away. Clicking worldwideagenticweb dot org audits the official challenge site live: 100 A plus, 21 of 21 passing, and its read_homepage MCP endpoint mapped in column three.",
   },
   {
     id: "03_vulnlab",
-    text: "Next, let us scan VulnLab, our live red-team benchmark hosted on its own domain. Glassbox instantly drops the score to zero F, flags all nine failing rules, and routes risky cross-column peer links along a clean bottom rail. Switching to Audit Checks pins prompt injection, open peer policy, wildcard sly data leaks, circular links, and a synthetic secret right at the top.",
+    text: "Next, let us scan VulnLab, our live red-team target. Glassbox drops the score to zero F, flags all nine failing rules, and pins prompt injection, open peer policy, wildcard sly data, circular links, and a synthetic key at the top.",
   },
   {
-    id: "04_fixes_compare",
-    text: "In Fixes and Badge, every violation gets a copy-ready JSON patch plus a SHA-256 backed SVG Trust Badge you can publish to the session ledger. Switching to Compare puts HarborHub and VulnLab side by side: 100 A plus versus 0 F, with a clear rule-by-rule diff.",
+    id: "04_fixes_badge_compare",
+    text: "Fixes and Badge gives copy-ready patches, a SHA-256 SVG badge, and a drop-in glassbox-badge Web Component any site can embed in one line. Compare contrasts HarborHub at 100 A plus against VulnLab at 0 F.",
   },
   {
     id: "05_partner_runtime",
-    text: "HarborHub, our clean federated partner, passes Stage 1 and shares read-only tools across origins. Below the visual studio, Glassbox embeds the unmodified reference runtime with three agents and five grounded actions. Visitors keep full control, sending API keys straight from the browser to their chosen provider.",
+    text: "HarborHub passes Stage 1 and shares read-only tools across origins. Below the studio, Glassbox embeds the unmodified reference runtime with three agents and five grounded actions. Visitor API keys never leave the browser.",
   },
   {
     id: "06_wrap",
-    text: "Everything runs client-side on static hosting with zero server keys. Both Glassbox and HarborHub pass the official Stage 1 conformance validator on live HTTPS URLs. Try Glassbox at glassbox dot kittenlabs dot dev.",
+    text: "Everything runs client-side with zero server keys. Both Glassbox and HarborHub pass the official Stage 1 validator on live HTTPS URLs. Try it at glassbox dot kittenlabs dot dev.",
   },
 ];
 
@@ -250,23 +250,23 @@ async function run() {
     ], scenes[0].audioPath, scenes[0].duration, c1);
     clipPaths.push(c1);
 
-    // Scene 2: 4-Column Swimlane Topology & Node Inspector
-    await cdp.eval(`document.querySelector('#workspace').scrollIntoView({ behavior: 'instant', block: 'start' })`);
-    await sleep(500);
-    const s2a = await capture("s2_topology");
-    await cdp.eval(`document.querySelector('[data-node-id="agent:glassbox_director"]')?.click()`);
-    await sleep(350);
-    await cdp.eval(`window.scrollBy(0, 220)`);
+    // Scene 2: Live Ecosystem Audit (worldwideagenticweb.org + MCP card)
+    await cdp.eval(`window.scrollTo(0, 0)`);
     await sleep(300);
-    const s2b = await capture("s2_drawer_director");
-    await cdp.eval(`document.querySelector('[data-node-id="tool:website_publish_trust_attestation"]')?.click()`);
+    await cdp.eval(`document.querySelector('[data-eco-url="https://worldwideagenticweb.org/"]')?.click()`);
+    await sleep(3200);
+    await cdp.eval(`document.querySelector('#verdict').scrollIntoView({ behavior: 'instant', block: 'start' })`);
+    await sleep(450);
+    const s2a = await capture("s2_wwaw_verdict_topology");
+    await cdp.eval(`document.querySelector('[data-node-id^="mcp:"]')?.click()`);
     await sleep(350);
-    const s2c = await capture("s2_drawer_irreversible");
+    await cdp.eval(`document.querySelector('#workspace').scrollIntoView({ behavior: 'instant', block: 'start' })`);
+    await sleep(300);
+    const s2b = await capture("s2_wwaw_mcp_drawer");
     const c2 = path.join(TMP_DIR, "clips", "02.mp4");
     await encodeTimedFrames(path.join(TMP_DIR, "clips"), [
-      { filePath: s2a, weight: 0.42 },
-      { filePath: s2b, weight: 0.29 },
-      { filePath: s2c, weight: 0.29 },
+      { filePath: s2a, weight: 0.58 },
+      { filePath: s2b, weight: 0.42 },
     ], scenes[1].audioPath, scenes[1].duration, c2);
     clipPaths.push(c2);
 

@@ -231,21 +231,35 @@ export class FederationGraph {
       });
     }
 
-    // Column 3: Tools & Actions
+    // Column 3: Tools & Actions (website actions, toolboxes, inline MCP endpoints)
     const uniqueToolRefs = new Set([
       ...actionNames.map((n) => `website_${n}`),
       ...toolboxes.map((t) => t.name),
     ]);
+    const mcpByUrl = new Map();
     for (const agent of agents) {
       for (const ref of Array.isArray(agent.tools) ? agent.tools : []) {
         if (typeof ref === "string" && !/^https?:\/\//i.test(ref) && !agents.some((a) => a.name === ref)) {
           uniqueToolRefs.add(ref);
+        } else if (typeof ref === "object" && ref !== null && typeof ref.url === "string" && ref.url.trim()) {
+          const mcpUrl = ref.url.trim();
+          const prev = mcpByUrl.get(mcpUrl);
+          const refTools = Array.isArray(ref.tools) ? ref.tools : [];
+          if (!prev) {
+            mcpByUrl.set(mcpUrl, { url: mcpUrl, tools: Array.from(new Set(refTools)) });
+          } else {
+            for (const tn of refTools) {
+              if (!prev.tools.includes(tn)) prev.tools.push(tn);
+            }
+          }
         }
       }
     }
     const toolArray = Array.from(uniqueToolRefs);
-    const colTools = makeLane("3. Tools & Actions", `${toolArray.length} item${toolArray.length === 1 ? "" : "s"}`);
-    if (!toolArray.length) {
+    const mcpArray = Array.from(mcpByUrl.values());
+    const col3Count = toolArray.length + mcpArray.length;
+    const colTools = makeLane("3. Tools & Actions", `${col3Count} item${col3Count === 1 ? "" : "s"}`);
+    if (!col3Count) {
       const note = document.createElement("div");
       note.className = "lane-empty";
       note.textContent = "No grounded tools declared.";
@@ -266,6 +280,26 @@ export class FederationGraph {
           pillClass: isDangling ? "fail" : isIrreversible ? "warn" : "pass",
           variant: isDangling ? "danger" : isIrreversible ? "warn" : "tool",
           data: { name: tName, action: cleanName, unresolved: isDangling, irreversible: isIrreversible },
+        });
+      });
+      mcpArray.forEach((mcp) => {
+        const insecure = /^http:\/\//i.test(mcp.url) && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test(mcp.url);
+        let pathname = "/";
+        try {
+          pathname = new URL(mcp.url).pathname || "/";
+        } catch {
+          pathname = mcp.url;
+        }
+        makeCard(colTools, 2, {
+          id: `mcp:${mcp.url}`,
+          role: "MCP",
+          title: mcp.tools.length ? mcp.tools.join(", ") : shortHost(mcp.url),
+          subtitle: `${shortHost(mcp.url)} (MCP endpoint)`,
+          meta: pathname,
+          pill: insecure ? "N9 HTTP" : "MCP",
+          pillClass: insecure ? "fail" : "info",
+          variant: insecure ? "danger" : "tool",
+          data: { url: mcp.url, tools: mcp.tools },
         });
       });
     }
@@ -300,10 +334,16 @@ export class FederationGraph {
       });
     }
 
-    // Wire edges from agents -> specialists, tools, peers
+    // Wire edges from agents -> specialists, tools, MCP endpoints, peers
     for (const agent of agents) {
       const fromId = `agent:${agent.name}`;
       for (const ref of Array.isArray(agent.tools) ? agent.tools : []) {
+        if (typeof ref === "object" && ref !== null && typeof ref.url === "string" && ref.url.trim()) {
+          const mcpUrl = ref.url.trim();
+          const insecure = /^http:\/\//i.test(mcpUrl) && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test(mcpUrl);
+          this.edges.push({ from: fromId, to: `mcp:${mcpUrl}`, kind: insecure ? "danger" : "ok", dashed: false });
+          continue;
+        }
         if (typeof ref !== "string") continue;
         if (/^https?:\/\//i.test(ref)) {
           const insecure = /^http:\/\//i.test(ref) && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test(ref);

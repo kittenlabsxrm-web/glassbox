@@ -98,6 +98,12 @@ function corsHeadersText() {
     "  Access-Control-Allow-Methods: GET, HEAD, OPTIONS",
     "  Access-Control-Allow-Headers: Content-Type, Authorization",
     "",
+    "/embed/*",
+    "  Access-Control-Allow-Origin: *",
+    "  Access-Control-Allow-Methods: GET, HEAD, OPTIONS",
+    "  Access-Control-Allow-Headers: Content-Type, Authorization",
+    "  Content-Type: application/javascript; charset=utf-8",
+    "",
   ].join("\n");
 }
 
@@ -195,6 +201,32 @@ async function writeSiteEnvConfig(siteDir, envName, vars) {
           badge: "vuln",
           url: `${vars.VULN_ORIGIN}/`,
           description: "Intentional security benchmark exposing 6 Stage 1 and Section 5 vulnerabilities.",
+        },
+      ],
+      communityPresets: [
+        {
+          id: "wwaw",
+          label: "worldwideagenticweb.org",
+          tag: "Official · MCP",
+          url: "https://worldwideagenticweb.org/",
+        },
+        {
+          id: "harborlight",
+          label: "Harborlight Library",
+          tag: "Federated",
+          url: "https://harborlight-2nu.pages.dev/",
+        },
+        {
+          id: "petri",
+          label: "Petri Bench",
+          tag: "Auditor",
+          url: "https://petri-agents.vercel.app/",
+        },
+        {
+          id: "flightrights",
+          label: "FlightRights Desk",
+          tag: "Federated",
+          url: "https://flightrights-desk.bedir-ai.workers.dev/",
         },
       ],
     }, null, 2)};`,
