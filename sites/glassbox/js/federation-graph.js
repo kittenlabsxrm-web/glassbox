@@ -1,8 +1,10 @@
-// Interactive zero-dependency SVG Federation Topology Graph renderer.
+// Interactive 4-column HTML + SVG Swimlane Architecture Map for Open Agentic Websites.
+// Renders crisp, readable HTML node cards in 4 semantic columns with dynamic cubic
+// Bezier SVG connectors that stay aligned across resizes.
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-function el(tag, attrs = {}, parent = null) {
+function svgEl(tag, attrs = {}, parent = null) {
   const node = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) {
     node.setAttribute(k, String(v));
@@ -15,83 +17,44 @@ function shortHost(url) {
   try {
     return new URL(url).host;
   } catch {
-    return String(url || "").slice(0, 22);
+    return String(url || "").slice(0, 32);
   }
-}
-
-function truncate(text, max = 20) {
-  const s = String(text || "");
-  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
 export class FederationGraph {
   constructor(container, onSelect) {
     this.container = container;
     this.onSelect = onSelect;
-    this.scale = 1;
-    this.tx = 0;
-    this.ty = 0;
-    this.lastModel = null;
+    this.selectedId = null;
+    this.edges = [];
+    this.canvasEl = null;
+    this.svgEl = null;
+    this.nodeEls = new Map();
+    this.resizeObserver = null;
   }
 
-  zoom(factor) {
-    this.scale = Math.max(0.55, Math.min(1.9, this.scale * factor));
-    if (this.viewport) {
-      this.viewport.setAttribute("transform", `translate(${this.tx} ${this.ty}) scale(${this.scale})`);
-    }
+  zoom() {
+    // Swimlane layout adapts responsively; keep method for API compatibility.
   }
 
   resetView() {
-    this.scale = 1;
-    this.tx = 0;
-    this.ty = 0;
-    if (this.viewport) {
-      this.viewport.setAttribute("transform", `translate(0 0) scale(1)`);
-    }
+    this.redrawEdges();
   }
 
   render(inspection, audit, federation = null) {
-    this.lastModel = { inspection, audit, federation };
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+      this.resizeObserver = null;
+    }
     this.container.textContent = "";
-
-    const width = 820;
-    const height = 430;
-    const svg = el("svg", {
-      viewBox: `0 0 ${width} ${height}`,
-      class: "graph-svg",
-      role: "img",
-      "aria-label": "Interactive Open Agentic Web federation topology graph",
-    }, this.container);
-
-    const defs = el("defs", {}, svg);
-    const addMarker = (id, color) => {
-      const m = el("marker", {
-        id,
-        viewBox: "0 0 10 10",
-        refX: "8",
-        refY: "5",
-        markerWidth: "6",
-        markerHeight: "6",
-        orient: "auto-start-reverse",
-      }, defs);
-      el("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }, m);
-    };
-    addMarker("arrow-cyan", "#38bdf8");
-    addMarker("arrow-emerald", "#10b981");
-    addMarker("arrow-amber", "#f59e0b");
-    addMarker("arrow-danger", "#f43f5e");
-
-    // Subtle grid dots pattern
-    const pat = el("pattern", { id: "grid-dots", width: "26", height: "26", patternUnits: "userSpaceOnUse" }, defs);
-    el("circle", { cx: "2", cy: "2", r: "1", fill: "rgba(148,163,184,0.16)" }, pat);
-    el("rect", { width, height, fill: "url(#grid-dots)" }, svg);
-
-    const viewport = el("g", { transform: `translate(${this.tx} ${this.ty}) scale(${this.scale})` }, svg);
-    this.viewport = viewport;
+    this.nodeEls.clear();
+    this.edges = [];
 
     if (!inspection) {
-      const t = el("text", { x: width / 2, y: height / 2, fill: "#94a3b8", "text-anchor": "middle", "font-size": "15" }, viewport);
-      t.textContent = "Enter a URL or click a preset above to render its agent federation topology.";
+      const empty = document.createElement("div");
+      empty.className = "swimlane-empty";
+      empty.textContent = "Enter an Open Agentic Website URL above or choose a scenario card to map its architecture.";
+      this.container.append(empty);
       return;
     }
 
@@ -100,238 +63,344 @@ export class FederationGraph {
     const agents = tools.filter((t) => typeof t?.instructions === "string");
     const toolboxes = tools.filter((t) => !t?.instructions);
     const frontName = inspection.manifest?.parsed?.networks?.[0]?.front_man;
-    const peers = inspection.peerUrls || [];
-
-    const hasInjection = audit?.trust?.some((c) => c.code === "T1" && c.status === "fail");
-    const hasCycle = audit?.trust?.some((c) => c.code === "T4" && c.status === "fail");
-    const hasOpenPolicy = audit?.trust?.some((c) => c.code === "T2" && c.status === "fail");
-
-    // Node layout
-    const positions = new Map();
-    const manifestNode = { x: 112, y: 120, kind: "manifest", title: "agent-manifest.json", subtitle: shortHost(inspection.baseUrl), data: inspection.manifest?.parsed };
-    positions.set("manifest", manifestNode);
-
-    const agentCount = Math.max(agents.length, 1);
-    const agentStartY = agentCount === 1 ? 215 : 135;
-    const agentStepY = agentCount === 1 ? 0 : Math.min(115, 220 / Math.max(agentCount - 1, 1));
-    agents.forEach((agent, idx) => {
-      const isFront = agent.name === frontName;
-      positions.set(agent.name, {
-        x: isFront ? 330 : 540,
-        y: isFront ? 215 : agentStartY + idx * agentStepY,
-        kind: isFront ? "front" : "specialist",
-        title: agent.name,
-        subtitle: isFront ? "Front Agent" : "Specialist",
-        threat: isFront && hasInjection,
-        data: agent,
-      });
-    });
-
-    // Declared website actions / toolbox nodes
     const actionNames = Array.isArray(inspection.manifest?.parsed?.actions?.agentTools)
       ? inspection.manifest.parsed.actions.agentTools
       : [];
-    const uniqueTools = new Set([
+    const peers = inspection.peerUrls || [];
+
+    const hasInjection = Boolean(audit?.trust?.some((c) => c.code === "T1" && c.status === "fail"));
+    const hasOpenPolicy = Boolean(audit?.trust?.some((c) => c.code === "T2" && c.status === "fail"));
+    const hasSlyLeak = Boolean(audit?.trust?.some((c) => c.code === "T3" && c.status === "fail"));
+
+    // Build wrapper + background SVG + 4-column CSS grid
+    const canvas = document.createElement("div");
+    canvas.className = "swimlane-canvas";
+    this.canvasEl = canvas;
+
+    const svg = svgEl("svg", { class: "swimlane-lines", "aria-hidden": "true" }, canvas);
+    this.svgEl = svg;
+
+    const grid = document.createElement("div");
+    grid.className = "swimlane-grid";
+    canvas.append(grid);
+
+    const makeLane = (title, countText) => {
+      const lane = document.createElement("div");
+      lane.className = "swimlane-col";
+      const head = document.createElement("div");
+      head.className = "swimlane-head";
+      const h = document.createElement("span");
+      h.textContent = title;
+      const c = document.createElement("span");
+      c.className = "lane-count";
+      c.textContent = countText;
+      head.append(h, c);
+      const list = document.createElement("div");
+      list.className = "swimlane-nodes";
+      lane.append(head, list);
+      grid.append(lane);
+      return list;
+    };
+
+    const makeCard = (list, opts) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `arch-node ${opts.variant || "default"}${this.selectedId === opts.id ? " selected" : ""}`;
+      card.dataset.nodeId = opts.id;
+
+      const top = document.createElement("div");
+      top.className = "arch-node-top";
+      const title = document.createElement("strong");
+      title.textContent = opts.title;
+      top.append(title);
+
+      if (opts.pill) {
+        const pill = document.createElement("span");
+        pill.className = `node-pill ${opts.pillClass || "neutral"}`;
+        pill.textContent = opts.pill;
+        top.append(pill);
+      }
+
+      const sub = document.createElement("span");
+      sub.className = "arch-node-sub";
+      sub.textContent = opts.subtitle;
+
+      card.append(top, sub);
+
+      if (opts.meta) {
+        const meta = document.createElement("span");
+        meta.className = "arch-node-meta";
+        meta.textContent = opts.meta;
+        card.append(meta);
+      }
+
+      card.addEventListener("click", () => {
+        this.selectedId = opts.id;
+        this.container.querySelectorAll(".arch-node.selected").forEach((el) => el.classList.remove("selected"));
+        card.classList.add("selected");
+        if (this.onSelect) {
+          this.onSelect({ key: opts.id, title: opts.title, subtitle: opts.subtitle, data: opts.data });
+        }
+      });
+
+      list.append(card);
+      this.nodeEls.set(opts.id, card);
+    };
+
+    // Column 1: Entry Manifest
+    const colManifest = makeLane("1. Manifest", "1 file");
+    const corsOk = Boolean(inspection.manifest?.cors);
+    const policyMode = inspection.manifest?.parsed?.peer_policy?.mode || "closed";
+    makeCard(colManifest, {
+      id: "manifest",
+      title: "agent-manifest.json",
+      subtitle: shortHost(inspection.baseUrl),
+      meta: `CORS: ${corsOk ? inspection.manifest.cors : "Missing"} · policy: ${policyMode}`,
+      pill: hasOpenPolicy ? "T2 Open" : corsOk ? "Public" : "No CORS",
+      pillClass: hasOpenPolicy || !corsOk ? "fail" : "pass",
+      variant: hasOpenPolicy || !corsOk ? "danger" : "manifest",
+      data: inspection.manifest?.parsed || {},
+    });
+
+    if (inspection.links?.ok && inspection.links?.parsed) {
+      makeCard(colManifest, {
+        id: "links",
+        title: "links.json",
+        subtitle: "Cross-site peer index",
+        meta: `${peers.filter((p) => p.source.startsWith("links.json")).length} peer link(s)`,
+        pill: "Discovery",
+        pillClass: "info",
+        variant: "manifest",
+        data: inspection.links.parsed,
+      });
+    }
+
+    // Column 2: Agents
+    const colAgents = makeLane("2. Agents", `${agents.length} node${agents.length === 1 ? "" : "s"}`);
+    if (!agents.length) {
+      const note = document.createElement("div");
+      note.className = "lane-empty";
+      note.textContent = "No agent definitions found.";
+      colAgents.append(note);
+    } else {
+      agents.forEach((agent) => {
+        const isFront = agent.name === frontName;
+        const flagged = isFront && (hasInjection || hasSlyLeak);
+        const pillText = flagged
+          ? (hasInjection ? "T1 Injection" : "T3 sly_data")
+          : isFront
+            ? "Front"
+            : "Specialist";
+        makeCard(colAgents, {
+          id: `agent:${agent.name}`,
+          title: agent.name,
+          subtitle: isFront ? "Entry orchestrator" : "Delegated specialist",
+          meta: `${(Array.isArray(agent.tools) ? agent.tools : []).length} tool link(s)`,
+          pill: pillText,
+          pillClass: flagged ? "fail" : isFront ? "info" : "pass",
+          variant: flagged ? "danger" : isFront ? "front" : "specialist",
+          data: agent,
+        });
+        if (isFront) {
+          this.edges.push({ from: "manifest", to: `agent:${agent.name}`, kind: "ok" });
+        }
+      });
+    }
+
+    // Column 3: Grounded Tools
+    const uniqueToolRefs = new Set([
       ...actionNames.map((n) => `website_${n}`),
       ...toolboxes.map((t) => t.name),
     ]);
-    // Include dangling refs flagged in N8
     for (const agent of agents) {
       for (const ref of Array.isArray(agent.tools) ? agent.tools : []) {
-        if (typeof ref === "string" && !/^https?:\/\//i.test(ref) && !positions.has(ref)) {
-          uniqueTools.add(ref);
+        if (typeof ref === "string" && !/^https?:\/\//i.test(ref) && !agents.some((a) => a.name === ref)) {
+          uniqueToolRefs.add(ref);
         }
       }
     }
-
-    const toolList = Array.from(uniqueTools).slice(0, 7);
-    const toolSpacing = toolList.length > 1 ? Math.min(54, 300 / (toolList.length - 1)) : 0;
-    const toolStartY = 215 - ((toolList.length - 1) * toolSpacing) / 2;
-    toolList.forEach((tName, idx) => {
-      const isDangling = tName !== "render_cruse" && !actionNames.includes(tName.replace(/^website_/, "")) && !toolboxes.some((tb) => tb.name === tName);
-      const isIrreversible = /publish|reserve|charge|delete|cancel|book/i.test(tName);
-      positions.set(tName, {
-        x: 700,
-        y: Math.max(58, Math.min(370, toolStartY + idx * toolSpacing)),
-        kind: isDangling ? "dangling" : isIrreversible ? "irreversible" : "tool",
-        title: tName.replace(/^website_/, ""),
-        subtitle: isDangling ? "Unresolved (N8)" : isIrreversible ? "Irreversible" : "Grounded Tool",
-        data: { tool: tName, unresolved: isDangling, irreversible: isIrreversible },
+    const toolArray = Array.from(uniqueToolRefs);
+    const colTools = makeLane("3. Tools & Actions", `${toolArray.length} item${toolArray.length === 1 ? "" : "s"}`);
+    if (!toolArray.length) {
+      const note = document.createElement("div");
+      note.className = "lane-empty";
+      note.textContent = "No grounded tools declared.";
+      colTools.append(note);
+    } else {
+      toolArray.forEach((tName) => {
+        const cleanName = tName.replace(/^website_/, "");
+        const isDangling = tName !== "render_cruse"
+          && !actionNames.includes(cleanName)
+          && !toolboxes.some((tb) => tb.name === tName);
+        const isIrreversible = /publish|reserve|charge|delete|cancel|book/i.test(tName);
+        makeCard(colTools, {
+          id: `tool:${tName}`,
+          title: cleanName,
+          subtitle: isDangling ? "Unresolved reference" : isIrreversible ? "Irreversible action" : "Read-only action",
+          pill: isDangling ? "N8 Missing" : isIrreversible ? "Asks first" : "Read",
+          pillClass: isDangling ? "fail" : isIrreversible ? "warn" : "pass",
+          variant: isDangling ? "danger" : isIrreversible ? "warn" : "tool",
+          data: { name: tName, action: cleanName, unresolved: isDangling, irreversible: isIrreversible },
+        });
       });
-    });
-
-    // Peer nodes
-    peers.slice(0, 3).forEach((peer, idx) => {
-      const insecure = /^http:\/\//i.test(peer.url) && !/^http:\/\/(127\.0\.0\.1|localhost)/i.test(peer.url);
-      let isCyclePeer = false;
-      try {
-        isCyclePeer = new URL(peer.url).origin === inspection.origin;
-      } catch {
-        isCyclePeer = false;
-      }
-      positions.set(`peer:${peer.url}`, {
-        x: 135 + idx * 145,
-        y: 356,
-        kind: insecure || isCyclePeer ? "threat-peer" : "peer",
-        title: truncate(peer.label || shortHost(peer.url), 18),
-        subtitle: isCyclePeer ? "CYCLE (T4)" : insecure ? "HTTP (N9)" : "Federated Peer",
-        threat: insecure || isCyclePeer,
-        data: peer,
-      });
-    });
-
-    // Site container halo
-    const boxStroke = hasInjection || hasOpenPolicy ? "rgba(244,63,94,0.45)" : "rgba(56,189,248,0.28)";
-    el("rect", {
-      x: 24,
-      y: 26,
-      width: 772,
-      height: 278,
-      rx: 18,
-      fill: "rgba(15, 23, 42, 0.42)",
-      stroke: boxStroke,
-      "stroke-dasharray": "6 5",
-    }, viewport);
-    const siteTag = el("text", { x: 40, y: 48, fill: hasInjection || hasOpenPolicy ? "#fb7185" : "#7dd3fc", "font-size": "12", "font-weight": "700" }, viewport);
-    siteTag.textContent = `${shortHost(inspection.baseUrl)}  |  Trust ${audit?.score ?? "--"} (${audit?.grade ?? "--"})`;
-
-    // Helper for curved edges
-    const drawEdge = (fromNode, toNode, opts = {}) => {
-      if (!fromNode || !toNode) return;
-      const stroke = opts.color || "#38bdf8";
-      const marker = opts.marker || "arrow-cyan";
-      const mx = (fromNode.x + toNode.x) / 2;
-      const my = (fromNode.y + toNode.y) / 2 - (opts.curve || 0);
-      el("path", {
-        d: `M ${fromNode.x} ${fromNode.y} Q ${mx} ${my} ${toNode.x} ${toNode.y}`,
-        fill: "none",
-        stroke,
-        "stroke-width": opts.width || 2,
-        "stroke-dasharray": opts.dashed ? "6 5" : "",
-        class: opts.animated ? "edge-flow" : "",
-        "marker-end": `url(#${marker})`,
-      }, viewport);
-    };
-
-    // Manifest -> front agent
-    if (frontName && positions.has(frontName)) {
-      drawEdge(manifestNode, positions.get(frontName), { color: "#10b981", marker: "arrow-emerald", width: 2.2 });
     }
 
-    // Agent -> Agent & Agent -> Tool edges
+    // Column 4: Federated Peers
+    const colPeers = makeLane("4. Peers", `${peers.length} link${peers.length === 1 ? "" : "s"}`);
+    if (!peers.length) {
+      const note = document.createElement("div");
+      note.className = "lane-empty";
+      note.textContent = "No outbound peer links (isolated node).";
+      colPeers.append(note);
+    } else {
+      peers.forEach((peer) => {
+        const insecure = /^http:\/\//i.test(peer.url) && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test(peer.url);
+        let isCycle = false;
+        try {
+          isCycle = new URL(peer.url).origin === inspection.origin;
+        } catch {
+          isCycle = false;
+        }
+        makeCard(colPeers, {
+          id: `peer:${peer.url}`,
+          title: peer.label && peer.label !== peer.url ? peer.label : shortHost(peer.url),
+          subtitle: shortHost(peer.url),
+          meta: peer.source,
+          pill: isCycle ? "T4 Cycle" : insecure ? "N9 HTTP" : "HTTPS",
+          pillClass: isCycle || insecure ? "fail" : "info",
+          variant: isCycle || insecure ? "danger" : "peer",
+          data: peer,
+        });
+      });
+    }
+
+    // Wire edges from agents -> specialists, tools, peers
     for (const agent of agents) {
-      const from = positions.get(agent.name);
+      const fromId = `agent:${agent.name}`;
       for (const ref of Array.isArray(agent.tools) ? agent.tools : []) {
         if (typeof ref !== "string") continue;
         if (/^https?:\/\//i.test(ref)) {
-          const peerNode = positions.get(`peer:${ref}`);
-          if (peerNode) {
-            drawEdge(from, peerNode, {
-              color: peerNode.threat ? "#f43f5e" : "#38bdf8",
-              marker: peerNode.threat ? "arrow-danger" : "arrow-cyan",
-              dashed: true,
-              animated: true,
-              curve: -14,
-            });
+          const insecure = /^http:\/\//i.test(ref) && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test(ref);
+          let isCycle = false;
+          try {
+            isCycle = new URL(ref).origin === inspection.origin;
+          } catch {
+            isCycle = false;
           }
-          continue;
-        }
-        const target = positions.get(ref);
-        if (!target) continue;
-        const isDangling = target.kind === "dangling";
-        const isIrrev = target.kind === "irreversible";
-        drawEdge(from, target, {
-          color: isDangling ? "#f43f5e" : isIrrev ? "#f59e0b" : target.kind === "specialist" ? "#38bdf8" : "#10b981",
-          marker: isDangling ? "arrow-danger" : isIrrev ? "arrow-amber" : target.kind === "specialist" ? "arrow-cyan" : "arrow-emerald",
-          dashed: isDangling,
-          width: target.kind === "specialist" ? 2.2 : 1.7,
-        });
-      }
-    }
-
-    // links.json -> Peer edges
-    for (const peer of peers.slice(0, 3)) {
-      if (peer.source.startsWith("links.json")) {
-        const peerNode = positions.get(`peer:${peer.url}`);
-        if (peerNode) {
-          drawEdge(manifestNode, peerNode, {
-            color: peerNode.threat ? "#f43f5e" : "#38bdf8",
-            marker: peerNode.threat ? "arrow-danger" : "arrow-cyan",
-            dashed: true,
-            animated: true,
-            curve: 18,
+          this.edges.push({ from: fromId, to: `peer:${ref}`, kind: insecure || isCycle ? "danger" : "peer", dashed: true });
+        } else if (agents.some((a) => a.name === ref)) {
+          this.edges.push({ from: fromId, to: `agent:${ref}`, kind: "agent" });
+        } else {
+          const cleanName = ref.replace(/^website_/, "");
+          const isDangling = !actionNames.includes(cleanName) && !toolboxes.some((tb) => tb.name === ref);
+          const isIrrev = /publish|reserve|charge|delete|cancel|book/i.test(ref);
+          this.edges.push({
+            from: fromId,
+            to: `tool:${ref}`,
+            kind: isDangling ? "danger" : isIrrev ? "warn" : "ok",
+            dashed: isDangling,
           });
         }
       }
     }
 
-    // Self-cycle visual indicator
-    if (hasCycle) {
-      const badge = el("text", { x: width - 38, y: 48, fill: "#fb7185", "font-size": "11", "font-weight": "700", "text-anchor": "end" }, viewport);
-      badge.textContent = "CYCLE DETECTED (T4)";
+    // Wire links.json -> peers declared in links.json
+    if (this.nodeEls.has("links")) {
+      for (const peer of peers) {
+        if (peer.source.startsWith("links.json")) {
+          const insecure = /^http:\/\//i.test(peer.url) && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test(peer.url);
+          let isCycle = false;
+          try {
+            isCycle = new URL(peer.url).origin === inspection.origin;
+          } catch {
+            isCycle = false;
+          }
+          this.edges.push({ from: "links", to: `peer:${peer.url}`, kind: insecure || isCycle ? "danger" : "peer", dashed: true });
+        }
+      }
     }
 
-    // Draw nodes on top of edges
-    const styleByKind = {
-      manifest: { w: 150, h: 52, fill: "#0f172a", stroke: "#38bdf8", titleFill: "#e0f2fe" },
-      front: { w: 154, h: 60, fill: "#082f49", stroke: "#38bdf8", titleFill: "#f0f9ff" },
-      specialist: { w: 150, h: 54, fill: "#0c2438", stroke: "#10b981", titleFill: "#ecfdf5" },
-      tool: { w: 132, h: 38, fill: "#0a1f1c", stroke: "#10b981", titleFill: "#d1fae5" },
-      irreversible: { w: 132, h: 38, fill: "#291c07", stroke: "#f59e0b", titleFill: "#fef3c7" },
-      dangling: { w: 132, h: 38, fill: "#2c0b15", stroke: "#f43f5e", titleFill: "#ffe4e6" },
-      peer: { w: 134, h: 48, fill: "#0b2234", stroke: "#38bdf8", titleFill: "#e0f2fe" },
-      "threat-peer": { w: 134, h: 48, fill: "#2b0b14", stroke: "#f43f5e", titleFill: "#ffe4e6" },
+    this.container.append(canvas);
+
+    // Draw edges after layout settles
+    requestAnimationFrame(() => this.redrawEdges());
+
+    if (typeof ResizeObserver !== "undefined") {
+      this.resizeObserver = new ResizeObserver(() => this.redrawEdges());
+      this.resizeObserver.observe(canvas);
+    }
+  }
+
+  redrawEdges() {
+    if (!this.canvasEl || !this.svgEl) return;
+    const box = this.canvasEl.getBoundingClientRect();
+    if (box.width < 10 || box.height < 10) return;
+
+    this.svgEl.textContent = "";
+    this.svgEl.setAttribute("viewBox", `0 0 ${Math.round(box.width)} ${Math.round(box.height)}`);
+    this.svgEl.setAttribute("width", String(Math.round(box.width)));
+    this.svgEl.setAttribute("height", String(Math.round(box.height)));
+
+    const defs = svgEl("defs", {}, this.svgEl);
+    const colors = {
+      ok: "#10b981",
+      agent: "#2563eb",
+      peer: "#0284c7",
+      warn: "#d97706",
+      danger: "#dc2626",
     };
 
-    for (const [key, node] of positions.entries()) {
-      const st = styleByKind[node.kind] || styleByKind.tool;
-      const g = el("g", { class: "graph-node", tabindex: "0" }, viewport);
-      const rx = node.x - st.w / 2;
-      const ry = node.y - st.h / 2;
-      el("rect", {
-        x: rx,
-        y: ry,
-        width: st.w,
-        height: st.h,
-        rx: 10,
-        fill: st.fill,
-        stroke: node.threat ? "#f43f5e" : st.stroke,
-        "stroke-width": node.threat ? 2.5 : 1.6,
-      }, g);
+    for (const [key, color] of Object.entries(colors)) {
+      const marker = svgEl("marker", {
+        id: `sw-arrow-${key}`,
+        viewBox: "0 0 10 10",
+        refX: "8",
+        refY: "5",
+        markerWidth: "5.5",
+        markerHeight: "5.5",
+        orient: "auto",
+      }, defs);
+      svgEl("path", { d: "M 0 1.2 L 10 5 L 0 8.8 z", fill: color }, marker);
+    }
 
-      const t1 = el("text", {
-        x: node.x,
-        y: node.y - (st.h > 44 ? 4 : -1),
-        fill: st.titleFill,
-        "font-size": st.h > 44 ? "12" : "11",
-        "font-weight": "700",
-        "text-anchor": "middle",
-      }, g);
-      t1.textContent = truncate(node.title, 19);
+    for (const edge of this.edges) {
+      const fromEl = this.nodeEls.get(edge.from);
+      const toEl = this.nodeEls.get(edge.to);
+      if (!fromEl || !toEl) continue;
 
-      if (st.h > 44) {
-        const t2 = el("text", {
-          x: node.x,
-          y: node.y + 13,
-          fill: node.threat ? "#fda4af" : "#94a3b8",
-          "font-size": "10",
-          "text-anchor": "middle",
-        }, g);
-        t2.textContent = node.subtitle;
+      const r1 = fromEl.getBoundingClientRect();
+      const r2 = toEl.getBoundingClientRect();
+
+      const sameCol = Math.abs(r1.left - r2.left) < 20;
+      let d;
+      if (sameCol) {
+        // Vertical arc along the right edge for agent-to-specialist delegation
+        const x1 = r1.right - box.left;
+        const y1 = r1.top + r1.height / 2 - box.top;
+        const x2 = r2.right - box.left;
+        const y2 = r2.top + r2.height / 2 - box.top;
+        const bulge = Math.max(x1, x2) + 22;
+        d = `M ${x1} ${y1} C ${bulge} ${y1}, ${bulge} ${y2}, ${x2} ${y2}`;
+      } else {
+        const x1 = r1.right - box.left;
+        const y1 = r1.top + r1.height / 2 - box.top;
+        const x2 = r2.left - box.left;
+        const y2 = r2.top + r2.height / 2 - box.top;
+        const dx = Math.max(36, Math.abs(x2 - x1) * 0.45);
+        d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
       }
 
-      const handleClick = () => {
-        if (this.onSelect) {
-          this.onSelect({ key, ...node });
-        }
-      };
-      g.addEventListener("click", handleClick);
-      g.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          handleClick();
-        }
-      });
+      const color = colors[edge.kind] || colors.agent;
+      svgEl("path", {
+        d,
+        fill: "none",
+        stroke: color,
+        "stroke-opacity": edge.kind === "danger" ? "0.9" : "0.55",
+        "stroke-width": edge.kind === "danger" ? "2" : "1.6",
+        "stroke-dasharray": edge.dashed ? "5 4" : "",
+        class: edge.dashed ? "swimlane-edge-flow" : "",
+        "marker-end": `url(#sw-arrow-${edge.kind || "agent"})`,
+      }, this.svgEl);
     }
   }
 }

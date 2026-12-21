@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Glassbox: Open Agentic Web explorer, Stage 1 conformance validator, and Section 5 trust auditor running directly in your browser.">
-    <title>Glassbox | Open Agentic Web DevTools</title>
+    <meta name="description" content="Glassbox: Open Agentic Web explorer, Stage 1 conformance checker, and Section 5 trust auditor running directly in your browser.">
+    <title>Glassbox | Open Agentic Web Inspector</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="styles.css">
     <script type="module" src="js/app.js"></script>
@@ -12,138 +12,184 @@
   </head>
   <body>
     <header class="topbar">
-      <div class="brand">
-        <img src="favicon.svg" alt="Glassbox prism logo" width="32" height="32">
-        <div>
+      <div class="topbar-inner">
+        <a class="brand" href="./">
+          <img src="favicon.svg" alt="Glassbox logo" width="28" height="28">
           <strong>Glassbox</strong>
-          <span>Open Agentic Web DevTools</span>
-        </div>
-      </div>
-
-      <form id="inspect-form" class="url-bar">
-        <input id="target-url" type="url" placeholder="https://your-agentic-site.example/" aria-label="Target Open Agentic Website URL" required>
-        <button type="submit" class="btn-primary">Inspect</button>
-        <button type="button" id="crawl-btn" class="btn-secondary">Crawl Peers</button>
-      </form>
-
-      <div class="top-actions">
-        <button type="button" id="guided-demo-btn" class="btn-accent">Guided Demo (No Key)</button>
+          <span class="brand-tag">Open Agentic Web</span>
+        </a>
+        <nav class="topnav" aria-label="Primary">
+          <a href="#inspector">Inspector</a>
+          <a href="#workspace">Audit Report</a>
+          <a href="#assistant">Live Assistant</a>
+        </nav>
       </div>
     </header>
 
-    <div class="subbar">
-      <div id="preset-bar" class="preset-bar" aria-label="Quick site presets"></div>
-      <p id="inspector-status" class="status-text" role="status">Ready. Self-inspecting Glassbox...</p>
-    </div>
+    <main class="container">
+      <section id="inspector" class="hero">
+        <h1>See inside any Open Agentic Website</h1>
+        <p class="hero-sub">Inspect manifests, map multi-agent architectures, and run 29 Stage 1 &amp; security checks directly in your browser. Zero keys leave your machine.</p>
 
-    <main class="workspace">
-      <section class="stage-column">
-        <div class="card graph-card">
-          <div class="card-header">
+        <form id="inspect-form" class="search-bar">
+          <input id="target-url" type="url" placeholder="https://your-agentic-site.example/" aria-label="Target Open Agentic Website URL" required>
+          <button type="submit" class="btn btn-primary">Analyze</button>
+          <button type="button" id="crawl-btn" class="btn btn-secondary">Crawl Peers</button>
+        </form>
+
+        <div class="scenario-row">
+          <div id="preset-bar" class="scenario-grid" aria-label="Example websites"></div>
+          <div class="hero-meta">
+            <p id="inspector-status" class="status-text" role="status">Ready. Self-inspecting Glassbox...</p>
+            <button type="button" id="guided-demo-btn" class="link-btn">Run 1-click guided demo (no API key) &rarr;</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="verdict" class="verdict-card" aria-label="Audit verdict summary">
+        <div class="verdict-main">
+          <div class="gauge-wrap">
+            <svg viewBox="0 0 100 100" class="gauge">
+              <circle cx="50" cy="50" r="44" class="gauge-track"/>
+              <circle cx="50" cy="50" r="44" id="trust-ring-progress" class="gauge-fill"/>
+            </svg>
+            <div class="gauge-label">
+              <span id="trust-score-val">--</span>
+              <small id="trust-grade-val">--</small>
+            </div>
+          </div>
+
+          <div class="verdict-copy">
+            <div class="verdict-host-row">
+              <strong id="verdict-host">Loading...</strong>
+              <span id="verdict-pill" class="pill neutral">Pending</span>
+            </div>
+            <p id="verdict-summary" class="muted">Fetching agent-manifest.json and running Stage 1 + Section 5 rules.</p>
+            <div class="kpi-strip">
+              <div class="kpi-item">
+                <span>Stage 1</span>
+                <strong id="s1-summary-val">--</strong>
+              </div>
+              <div class="kpi-item">
+                <span>Security Shield</span>
+                <strong id="threat-summary-val">--</strong>
+              </div>
+              <div class="kpi-item">
+                <span>Latency</span>
+                <strong id="latency-summary-val">--</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="verdict-actions">
+            <button type="button" id="quick-compare-btn" class="btn btn-secondary">Compare Sites</button>
+            <button type="button" id="quick-badge-btn" class="btn btn-secondary">Trust Badge</button>
+          </div>
+        </div>
+
+        <div id="threat-callout" class="threat-callout" hidden>
+          <div class="threat-callout-copy">
+            <strong id="threat-callout-title">Security issues detected</strong>
+            <span id="threat-callout-list"></span>
+          </div>
+          <button type="button" id="view-fixes-btn" class="btn btn-danger-outline">View Fix Patches</button>
+        </div>
+      </section>
+
+      <section id="workspace" class="workspace-card">
+        <nav class="tab-bar" role="tablist">
+          <button type="button" class="tab-btn active" data-tab-btn="topology">Topology</button>
+          <button type="button" class="tab-btn" data-tab-btn="audit">Audit Checks <span id="tab-check-count" class="tab-count">29</span></button>
+          <button type="button" class="tab-btn" data-tab-btn="badge">Fixes &amp; Badge</button>
+          <button type="button" class="tab-btn" data-tab-btn="compare">Compare</button>
+        </nav>
+
+        <div data-tab-panel="topology">
+          <div class="panel-head">
             <div>
-              <h2>Live Federation Topology</h2>
-              <p class="muted">Click any manifest, agent, tool, or peer node to inspect its raw JSON and security posture.</p>
+              <h2>Architecture Flow</h2>
+              <p class="muted">Click any card to inspect its full JSON definition, instructions, or tool schema.</p>
             </div>
-            <div class="graph-controls">
-              <button type="button" id="zoom-out" class="icon-btn" aria-label="Zoom out">-</button>
-              <button type="button" id="zoom-reset" class="icon-btn">Reset</button>
-              <button type="button" id="zoom-in" class="icon-btn" aria-label="Zoom in">+</button>
+            <div class="legend">
+              <span><i class="dot blue"></i>Front / Peer</span>
+              <span><i class="dot green"></i>Read / Specialist</span>
+              <span><i class="dot amber"></i>Asks First</span>
+              <span><i class="dot red"></i>Risk / Missing</span>
             </div>
           </div>
-          <div id="federation-graph" class="graph-stage"></div>
-          <div class="legend">
-            <span><i class="dot cyan"></i>Front Agent / Peer</span>
-            <span><i class="dot emerald"></i>Specialist / Read Tool</span>
-            <span><i class="dot amber"></i>Irreversible Action</span>
-            <span><i class="dot danger"></i>Cycle / Injection / Unresolved</span>
-          </div>
+          <div id="federation-graph" class="swimlane-host"></div>
+
           <aside id="node-drawer" class="node-drawer" hidden>
             <div class="drawer-head">
               <strong id="drawer-title">Node Inspector</strong>
-              <button type="button" id="drawer-close" class="icon-btn">Close</button>
+              <button type="button" id="drawer-close" class="btn btn-ghost">Close</button>
             </div>
             <pre id="drawer-body"></pre>
           </aside>
         </div>
 
-        <div class="card tabs-card">
-          <nav class="tab-bar" role="tablist">
-            <button type="button" class="tab-btn active" data-tab-btn="audit">Trust &amp; Conformance</button>
-            <button type="button" class="tab-btn" data-tab-btn="badge">Patches &amp; Trust Badge</button>
-            <button type="button" class="tab-btn" data-tab-btn="compare">Side-by-Side Diff</button>
-            <button type="button" class="tab-btn" data-tab-btn="ledger">Attestations</button>
-          </nav>
+        <div data-tab-panel="audit" hidden>
+          <div class="filter-bar">
+            <div class="filter-group" role="group" aria-label="Filter checks">
+              <button type="button" class="filter-btn active" data-filter-btn="all">All (29)</button>
+              <button type="button" class="filter-btn" data-filter-btn="issues">Issues Only</button>
+              <button type="button" class="filter-btn" data-filter-btn="stage1">Stage 1 (21)</button>
+              <button type="button" class="filter-btn" data-filter-btn="trust">Trust Shield (8)</button>
+            </div>
+            <span class="muted">Failing and warning checks are pinned first.</span>
+          </div>
+          <div id="checks-table" class="checks-list"></div>
+        </div>
 
-          <section data-tab-panel="audit">
-            <div class="score-hero">
-              <div class="gauge-wrap">
-                <svg viewBox="0 0 100 100" class="gauge">
-                  <circle cx="50" cy="50" r="44" class="gauge-track"/>
-                  <circle cx="50" cy="50" r="44" id="trust-ring-progress" class="gauge-fill"/>
-                </svg>
-                <div class="gauge-label">
-                  <span id="trust-score-val">--</span>
-                  <small id="trust-grade-val">--</small>
-                </div>
+        <div data-tab-panel="badge" hidden>
+          <div class="two-col">
+            <div>
+              <h2>Remediation Patches</h2>
+              <p class="muted">Copy-ready JSON and header snippets for every detected issue.</p>
+              <div id="patch-list" class="patch-list"></div>
+            </div>
+            <div>
+              <h2>Trust Badge &amp; Attestation</h2>
+              <p class="muted">Embed a SHA-256 backed trust badge in your README or landing page.</p>
+              <div id="badge-preview" class="badge-preview"></div>
+              <div class="badge-controls">
+                <input id="attestation-note" type="text" maxlength="160" placeholder="Optional auditor note (e.g. Verified pre-launch)">
+                <button type="button" id="publish-badge-btn" class="btn btn-primary">Publish</button>
+                <button type="button" id="copy-badge-btn" class="btn btn-secondary">Copy SVG</button>
               </div>
-              <div class="kpi-grid">
-                <div class="kpi">
-                  <span>Stage 1 File Checks</span>
-                  <strong id="s1-summary-val">--</strong>
-                </div>
-                <div class="kpi">
-                  <span>Section 5 Threats</span>
-                  <strong id="threat-summary-val">--</strong>
-                </div>
-                <div class="kpi">
-                  <span>Manifest Latency</span>
-                  <strong id="latency-summary-val">--</strong>
-                </div>
-              </div>
+              <pre id="badge-svg-code" class="code-box"></pre>
+
+              <h3 class="mt-20">Session Attestations</h3>
+              <div id="attestation-ledger" class="ledger-list"></div>
             </div>
+          </div>
+        </div>
 
-            <h3>Layer 1: Official Stage 1 Conformance (S1-F1, 21 Checks)</h3>
-            <div id="stage1-list" class="check-list"></div>
-
-            <h3 class="mt-20">Layer 2: Section 3.2 &amp; 5 Trust Shield (T1-T8, Beyond Stage 1)</h3>
-            <div id="trust-list" class="check-list"></div>
-          </section>
-
-          <section data-tab-panel="badge" hidden>
-            <h3>Actionable Remediation Patches</h3>
-            <div id="patch-list" class="patch-list"></div>
-
-            <h3 class="mt-20">Embeddable Trust Badge &amp; SHA-256 Attestation</h3>
-            <div id="badge-preview" class="badge-preview"></div>
-            <div class="badge-controls">
-              <input id="attestation-note" type="text" maxlength="160" placeholder="Optional auditor note (e.g. Verified before launch)">
-              <button type="button" id="publish-badge-btn" class="btn-primary">Publish Attestation</button>
-              <button type="button" id="copy-badge-btn" class="btn-secondary">Copy SVG</button>
+        <div data-tab-panel="compare" hidden>
+          <div class="panel-head">
+            <div>
+              <h2>Side-by-Side Comparison</h2>
+              <p class="muted">Contrast a compliant federated partner against a red-team target.</p>
             </div>
-            <pre id="badge-svg-code" class="code-box"></pre>
-          </section>
-
-          <section data-tab-panel="compare" hidden>
-            <div class="compare-head">
-              <h3>Compare Clean Partner vs Red-Team Target</h3>
-              <button type="button" id="run-compare-btn" class="btn-secondary">Compare HarborHub vs VulnLab</button>
-            </div>
-            <div id="compare-output"></div>
-          </section>
-
-          <section data-tab-panel="ledger" hidden>
-            <h3>Published Session Attestations</h3>
-            <div id="attestation-ledger" class="ledger-list"></div>
-          </section>
+            <button type="button" id="run-compare-btn" class="btn btn-secondary">Compare HarborHub vs VulnLab</button>
+          </div>
+          <div id="compare-output"></div>
         </div>
       </section>
 
-      <aside id="assistant" class="assistant-dock card" aria-labelledby="assistant-heading">
-        <div class="dock-header">
-          <h2 id="assistant-heading">Glassbox Auditor Network</h2>
-          <p class="muted">3-agent Open Agentic Web network running client-side via the reference runtime. Add your own API key below for live multi-agent audits and HarborHub federation calls.</p>
-          <p id="assistant-status" role="status">Connecting assistant runtime...</p>
+      <section id="assistant" class="assistant-card" aria-labelledby="assistant-heading">
+        <div class="assistant-head">
+          <div>
+            <h2 id="assistant-heading">Live Multi-Agent Assistant (BYOK)</h2>
+            <p class="muted">Runs Glassbox's 3-agent network directly in your browser using the unmodified reference runtime. Add your own API key in AI model settings below to run live audits or consult HarborHub.</p>
+          </div>
+          <div class="prompt-pills">
+            <button type="button" class="prompt-pill" data-fill-prompt="Inspect this site and summarize its agents and Trust Score.">Inspect self</button>
+            <button type="button" class="prompt-pill" data-fill-prompt="Run a full Stage 1 and Section 5 audit on self.">Run full audit</button>
+            <button type="button" class="prompt-pill" data-fill-prompt="Publish a trust attestation for self with note Ready for judging.">Publish attestation</button>
+          </div>
         </div>
+        <p id="assistant-status" class="assistant-status" role="status">Connecting assistant runtime...</p>
         <div id="agent-app">
           <div data-ns-slot="header"></div>
           <div class="assistant-panels">
@@ -152,15 +198,19 @@
           </div>
           <div data-ns-slot="settings"></div>
         </div>
-      </aside>
+      </section>
     </main>
 
     <footer class="footer">
-      <span>Glassbox · Open Agentic Web Challenge · Zero server-side keys</span>
-      <a href="agent-manifest.json">agent-manifest.json</a>
-      <a href="glassbox_auditor.network.json">glassbox_auditor.network.json</a>
-      <a href="links.json">links.json</a>
-      <a href=".well-known/agent-card.json">A2A agent-card.json</a>
+      <div class="footer-inner">
+        <span>Glassbox · Open Agentic Web Challenge · Zero server-side keys</span>
+        <div class="footer-links">
+          <a href="agent-manifest.json">agent-manifest.json</a>
+          <a href="glassbox_auditor.network.json">glassbox_auditor.network.json</a>
+          <a href="links.json">links.json</a>
+          <a href=".well-known/agent-card.json">agent-card.json</a>
+        </div>
+      </div>
     </footer>
   </body>
 </html>

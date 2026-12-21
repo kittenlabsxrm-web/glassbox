@@ -28,7 +28,8 @@ export class GlassboxPage {
     this.federations = new Map();
     this.attestations = [];
     this.activeUrl = null;
-    this.activeTab = "audit";
+    this.activeTab = "topology";
+    this.activeFilter = "all";
     this.lastCompare = null;
     this.lastBadgeReceipt = null;
     this.graph = null;
@@ -50,6 +51,15 @@ export class GlassboxPage {
     } catch (error) {
       return { ok: false, reason: error.message };
     }
+    // RFC 2606 reserved test domain guard: never send outbound requests to *.invalid
+    try {
+      if (new URL(base).hostname.toLowerCase().endsWith(".invalid")) {
+        return { ok: false, url: base, reason: "Skipped RFC 2606 reserved .invalid test host." };
+      }
+    } catch {
+      return { ok: false, reason: "Invalid URL." };
+    }
+
     const inspection = await SiteInspector.inspect(base);
     if (!inspection.manifest?.ok && inspection.manifest?.error) {
       return {
@@ -64,7 +74,7 @@ export class GlassboxPage {
     this.activeUrl = base;
 
     this.renderAll();
-    this.setStatus(`Inspected ${shortHost(base)} | Trust ${audit.score}/100 (${audit.grade}) | Stage 1: ${audit.stage1Summary.pass}/${audit.stage1Summary.total}`);
+    this.setStatus(`Analyzed ${shortHost(base)} · Trust ${audit.score}/100 (${audit.grade}) · Stage 1: ${audit.stage1Summary.pass}/${audit.stage1Summary.total}`);
 
     return {
       ok: true,
@@ -80,7 +90,12 @@ export class GlassboxPage {
   }
 
   async runConformanceAudit(rawUrl) {
-    const base = this.resolveUrlOrSelf(rawUrl);
+    let base;
+    try {
+      base = this.resolveUrlOrSelf(rawUrl);
+    } catch (error) {
+      return { ok: false, reason: error.message };
+    }
     if (!this.inspections.has(base)) {
       const res = await this.inspectSite(base);
       if (!res.ok) return res;
@@ -201,6 +216,9 @@ export class GlassboxPage {
     document.querySelectorAll("[data-tab-panel]").forEach((panel) => {
       panel.hidden = panel.dataset.tabPanel !== tabName;
     });
+    if (tabName === "topology") {
+      requestAnimationFrame(() => this.graph?.redrawEdges());
+    }
   }
 
   setStatus(text) {
@@ -215,9 +233,6 @@ export class GlassboxPage {
     const inspectForm = document.querySelector("#inspect-form");
     const crawlBtn = document.querySelector("#crawl-btn");
     const demoBtn = document.querySelector("#guided-demo-btn");
-    const zoomInBtn = document.querySelector("#zoom-in");
-    const zoomOutBtn = document.querySelector("#zoom-out");
-    const zoomResetBtn = document.querySelector("#zoom-reset");
     const presetContainer = document.querySelector("#preset-bar");
     const graphEl = document.querySelector("#federation-graph");
 
@@ -226,17 +241,25 @@ export class GlassboxPage {
     if (presetContainer) {
       presetContainer.textContent = "";
       for (const preset of SITE_ENV.presets) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `preset-pill ${preset.badge === "vuln" ? "vuln" : "clean"}`;
-        btn.textContent = preset.label;
-        btn.title = preset.description;
-        btn.addEventListener("click", async () => {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.dataset.presetUrl = preset.url;
+        card.className = `scenario-card ${preset.badge === "vuln" ? "vuln" : "clean"}`;
+        const gradeText = preset.badge === "vuln" ? "F · 6 Risks" : "A+ · Clean";
+        const pillClass = preset.badge === "vuln" ? "fail" : "pass";
+        card.innerHTML = `
+          <div class="scenario-top">
+            <strong>${escapeHtml(preset.label)}</strong>
+            <span class="pill ${pillClass}">${gradeText}</span>
+          </div>
+          <span class="desc">${escapeHtml(preset.description)}</span>
+        `;
+        card.addEventListener("click", async () => {
           if (urlInput) urlInput.value = preset.url;
-          this.setStatus(`Inspecting ${preset.label}...`);
+          this.setStatus(`Analyzing ${preset.label}...`);
           await this.inspectSite(preset.url);
         });
-        presetContainer.append(btn);
+        presetContainer.append(card);
       }
     }
 
@@ -249,31 +272,46 @@ export class GlassboxPage {
       });
     }
 
-    if (crawlBtn) {
-      crawlBtn.addEventListener("click", async () => {
-        const target = urlInput?.value || this.activeUrl || `${window.location.origin}/`;
-        this.setStatus("Crawling cross-site federation links...");
-        await this.crawlFederation(target, 2);
-      });
-    }
+    crawlBtn?.addEventListener("click", async () => {
+      const target = urlInput?.value || this.activeUrl || `${window.location.origin}/`;
+      this.setStatus("Crawling cross-site federation links...");
+      await this.crawlFederation(target, 2);
+      this.switchTab("topology");
+    });
 
-    if (demoBtn) {
-      demoBtn.addEventListener("click", async () => {
-        demoBtn.disabled = true;
-        try {
-          await runGuidedDemo(this, SITE_ENV, (_step, msg) => this.setStatus(msg));
-        } finally {
-          demoBtn.disabled = false;
-        }
-      });
-    }
-
-    zoomInBtn?.addEventListener("click", () => this.graph?.zoom(1.18));
-    zoomOutBtn?.addEventListener("click", () => this.graph?.zoom(0.84));
-    zoomResetBtn?.addEventListener("click", () => this.graph?.resetView());
+    demoBtn?.addEventListener("click", async () => {
+      demoBtn.disabled = true;
+      try {
+        await runGuidedDemo(this, SITE_ENV, (_step, msg) => this.setStatus(msg));
+      } finally {
+        demoBtn.disabled = false;
+      }
+    });
 
     document.querySelectorAll("[data-tab-btn]").forEach((btn) => {
       btn.addEventListener("click", () => this.switchTab(btn.dataset.tabBtn));
+    });
+
+    document.querySelectorAll("[data-filter-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.activeFilter = btn.dataset.filterBtn;
+        document.querySelectorAll("[data-filter-btn]").forEach((b) => b.classList.toggle("active", b === btn));
+        const audit = this.activeUrl ? this.audits.get(this.activeUrl) : null;
+        this.renderChecks(audit);
+      });
+    });
+
+    document.querySelector("#quick-compare-btn")?.addEventListener("click", async () => {
+      this.switchTab("compare");
+      await this.compareSites(`${SITE_ENV.harborOrigin}/`, `${SITE_ENV.vulnOrigin}/`);
+    });
+
+    document.querySelector("#quick-badge-btn")?.addEventListener("click", () => {
+      this.switchTab("badge");
+    });
+
+    document.querySelector("#view-fixes-btn")?.addEventListener("click", () => {
+      this.switchTab("badge");
     });
 
     document.querySelector("#drawer-close")?.addEventListener("click", () => {
@@ -305,6 +343,17 @@ export class GlassboxPage {
       await this.compareSites(`${SITE_ENV.harborOrigin}/`, `${SITE_ENV.vulnOrigin}/`);
     });
 
+    document.querySelectorAll("[data-fill-prompt]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const input = document.querySelector("#ns-input");
+        if (input) {
+          input.value = btn.dataset.fillPrompt;
+          input.focus();
+          this.setStatus("Prompt filled in the assistant box below.");
+        }
+      });
+    });
+
     // IMPORTANT (P5 page.partner): On initial load, ONLY inspect same-origin!
     const selfUrl = `${window.location.origin}/`;
     if (urlInput) urlInput.value = selfUrl;
@@ -329,29 +378,37 @@ export class GlassboxPage {
     const audit = this.activeUrl ? this.audits.get(this.activeUrl) : null;
     const federation = this.activeUrl ? this.federations.get(this.activeUrl) : null;
 
+    document.querySelectorAll(".scenario-card").forEach((card) => {
+      card.classList.toggle("active", card.dataset.presetUrl === this.activeUrl);
+    });
+
     if (this.graph) {
       this.graph.render(inspection, audit, federation);
     }
-    this.renderScorecard(inspection, audit);
+    this.renderVerdict(inspection, audit);
+    this.renderChecks(audit);
     this.renderPatchesAndBadge(inspection, audit);
     this.renderCompare();
     this.renderLedger();
     this.switchTab(this.activeTab);
   }
 
-  renderScorecard(inspection, audit) {
+  renderVerdict(inspection, audit) {
+    if (!audit) return;
+    const color = audit.score >= 90 ? "#059669" : audit.score >= 70 ? "#d97706" : "#dc2626";
     const scoreEl = document.querySelector("#trust-score-val");
     const gradeEl = document.querySelector("#trust-grade-val");
     const ringEl = document.querySelector("#trust-ring-progress");
+    const hostEl = document.querySelector("#verdict-host");
+    const pillEl = document.querySelector("#verdict-pill");
+    const sumEl = document.querySelector("#verdict-summary");
     const s1El = document.querySelector("#s1-summary-val");
     const threatEl = document.querySelector("#threat-summary-val");
     const latencyEl = document.querySelector("#latency-summary-val");
-    const s1List = document.querySelector("#stage1-list");
-    const trustList = document.querySelector("#trust-list");
+    const callout = document.querySelector("#threat-callout");
+    const calloutTitle = document.querySelector("#threat-callout-title");
+    const calloutList = document.querySelector("#threat-callout-list");
 
-    if (!audit) return;
-
-    const color = audit.score >= 90 ? "#10b981" : audit.score >= 70 ? "#f59e0b" : "#f43f5e";
     if (scoreEl) scoreEl.textContent = String(audit.score);
     if (gradeEl) {
       gradeEl.textContent = audit.grade;
@@ -363,37 +420,88 @@ export class GlassboxPage {
       ringEl.style.strokeDashoffset = String(circ * (1 - audit.score / 100));
       ringEl.style.stroke = color;
     }
+    if (hostEl) hostEl.textContent = shortHost(audit.targetUrl);
+    if (pillEl) {
+      pillEl.className = `pill ${audit.stage1Summary.verdict === "PASS" && audit.trustSummary.criticalThreats === 0 ? "pass" : "fail"}`;
+      pillEl.textContent = audit.stage1Summary.verdict === "PASS" && audit.trustSummary.criticalThreats === 0
+        ? "Verified Safe"
+        : `${audit.stage1Summary.fail + audit.trustSummary.fail} Issue(s)`;
+    }
+    if (sumEl) {
+      sumEl.textContent = audit.stage1Summary.fail === 0 && audit.trustSummary.criticalThreats === 0
+        ? "All core Stage 1 rules passed with zero critical or high Section 5 security threats."
+        : `Caught ${audit.stage1Summary.fail} Stage 1 failure(s) and ${audit.trustSummary.criticalThreats} critical/high security threat(s). Inspect the callout or Audit Checks tab.`;
+    }
     if (s1El) s1El.textContent = `${audit.stage1Summary.pass}/${audit.stage1Summary.total} ${audit.stage1Summary.verdict}`;
     if (threatEl) {
       threatEl.textContent = `${audit.trustSummary.criticalThreats} critical/high`;
-      threatEl.style.color = audit.trustSummary.criticalThreats > 0 ? "#fb7185" : "#6ee7b7";
+      threatEl.style.color = audit.trustSummary.criticalThreats > 0 ? "#dc2626" : "#059669";
     }
     if (latencyEl) latencyEl.textContent = `${inspection?.manifest?.latencyMs ?? 0}ms`;
 
-    const fillList = (container, items) => {
-      if (!container) return;
-      container.textContent = "";
-      for (const item of items) {
-        const row = document.createElement("div");
-        row.className = `check-row ${item.status}`;
-        const badge = document.createElement("span");
-        badge.className = `status-pill ${item.status}`;
-        badge.textContent = item.status.toUpperCase();
-        const body = document.createElement("div");
-        body.className = "check-body";
-        const head = document.createElement("div");
-        head.className = "check-head";
-        head.innerHTML = `<span class="check-code">${escapeHtml(item.code)}</span> <strong>${escapeHtml(item.title)}</strong> <span class="check-spec">${escapeHtml(item.spec)}</span>`;
-        const desc = document.createElement("p");
-        desc.textContent = item.detail;
-        body.append(head, desc);
-        row.append(badge, body);
-        container.append(row);
+    const allFails = [...audit.trust, ...audit.stage1].filter((c) => c.status === "fail");
+    if (callout && calloutTitle && calloutList) {
+      if (allFails.length === 0) {
+        callout.hidden = true;
+      } else {
+        callout.hidden = false;
+        calloutTitle.textContent = `${allFails.length} issue(s) require attention`;
+        calloutList.textContent = allFails.map((c) => `${c.code} (${c.title})`).join(" · ");
       }
-    };
+    }
+  }
 
-    fillList(s1List, audit.stage1);
-    fillList(trustList, audit.trust);
+  renderChecks(audit) {
+    const list = document.querySelector("#checks-table");
+    const countBadge = document.querySelector("#tab-check-count");
+    if (!list || !audit) return;
+
+    const combined = [
+      ...audit.stage1.map((c) => ({ ...c, layer: "Stage 1" })),
+      ...audit.trust.map((c) => ({ ...c, layer: "Trust §5" })),
+    ];
+
+    const issueCount = combined.filter((c) => c.status === "fail" || c.status === "warn").length;
+    if (countBadge) {
+      countBadge.textContent = issueCount > 0 ? `${issueCount} issues` : String(combined.length);
+      countBadge.style.background = issueCount > 0 ? "#fee2e2" : "";
+      countBadge.style.color = issueCount > 0 ? "#dc2626" : "";
+    }
+
+    const filtered = combined.filter((c) => {
+      if (this.activeFilter === "issues") return c.status === "fail" || c.status === "warn";
+      if (this.activeFilter === "stage1") return c.layer === "Stage 1";
+      if (this.activeFilter === "trust") return c.layer === "Trust §5";
+      return true;
+    });
+
+    const rank = { fail: 0, warn: 1, info: 2, pass: 3 };
+    filtered.sort((a, b) => (rank[a.status] ?? 4) - (rank[b.status] ?? 4));
+
+    list.textContent = "";
+    if (!filtered.length) {
+      const ok = document.createElement("div");
+      ok.className = "check-row";
+      ok.style.gridTemplateColumns = "1fr";
+      ok.textContent = "Zero failing or warning checks in this filter.";
+      list.append(ok);
+      return;
+    }
+
+    for (const item of filtered) {
+      const row = document.createElement("div");
+      row.className = `check-row ${item.status}`;
+      row.innerHTML = `
+        <span class="status-pill ${escapeHtml(item.status)}">${escapeHtml(item.status.toUpperCase())}</span>
+        <span class="check-code">${escapeHtml(item.code)}</span>
+        <div class="check-body">
+          <strong>${escapeHtml(item.title)}</strong>
+          <p>${escapeHtml(item.detail)}</p>
+        </div>
+        <span class="check-layer">${escapeHtml(item.layer)} · ${escapeHtml(item.spec)}</span>
+      `;
+      list.append(row);
+    }
   }
 
   async renderPatchesAndBadge(inspection, audit) {
@@ -403,17 +511,33 @@ export class GlassboxPage {
       if (!audit.patches.length) {
         const ok = document.createElement("p");
         ok.className = "empty-note";
-        ok.textContent = "Zero remediation patches needed. This site passed all Stage 1 and Section 5 security checks.";
+        ok.textContent = "No remediation patches needed. Every Stage 1 and Section 5 check passed.";
         patchList.append(ok);
       } else {
         for (const p of audit.patches) {
           const card = document.createElement("article");
           card.className = "patch-card";
+          const head = document.createElement("div");
+          head.className = "patch-head";
           const title = document.createElement("h4");
           title.textContent = `${p.code}: ${p.title}`;
+          const copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.className = "btn btn-ghost";
+          copyBtn.textContent = "Copy";
+          copyBtn.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(p.snippet);
+              copyBtn.textContent = "Copied";
+              setTimeout(() => { copyBtn.textContent = "Copy"; }, 1200);
+            } catch {
+              copyBtn.textContent = "Copy manually";
+            }
+          });
+          head.append(title, copyBtn);
           const pre = document.createElement("pre");
           pre.textContent = p.snippet;
-          card.append(title, pre);
+          card.append(head, pre);
           patchList.append(card);
         }
       }
@@ -438,7 +562,7 @@ export class GlassboxPage {
     const container = document.querySelector("#compare-output");
     if (!container) return;
     if (!this.lastCompare) {
-      container.innerHTML = `<p class="empty-note">Click "Compare HarborHub vs VulnLab" or run the Guided Demo to inspect a side-by-side trust diff.</p>`;
+      container.innerHTML = `<p class="empty-note">Click "Compare HarborHub vs VulnLab" or run the guided demo to generate a side-by-side trust diff.</p>`;
       return;
     }
     const { siteA, siteB, findingsDiff } = this.lastCompare;
@@ -478,7 +602,7 @@ export class GlassboxPage {
     if (!this.attestations.length) {
       const p = document.createElement("p");
       p.className = "empty-note";
-      p.textContent = "No attestations published in this session yet. Use the Badge tab or ask the Glassbox assistant to publish one (irreversible confirmation required).";
+      p.textContent = "No attestations published in this session yet.";
       list.append(p);
       return;
     }
