@@ -21,7 +21,7 @@
     },
 
     "link_labels": {
-        "http://127.0.0.1:8782/harbor_hub": "HarborHub Marine Registry"
+        "https://harbor-hub.kittenlabs.dev/harbor_hub": "HarborHub Marine Registry"
     },
 
     "commondefs": {
@@ -80,7 +80,7 @@ How to work:
 - Call website_compare_sites when comparing two sites side-by-side.
 - Delegate deep conformance and Section 5 security audits to security_auditor.
 - Delegate SHA-256 trust attestation publishing to attestation_publisher.
-- For marine berth rates or harbor advisories, ask http://127.0.0.1:8782/harbor_hub.
+- For marine berth rates or harbor advisories, ask https://harbor-hub.kittenlabs.dev/harbor_hub.
 {partner_rules}
 {cruse_rules}
 """,
@@ -90,7 +90,7 @@ How to work:
                 "website_inspect_site",
                 "website_crawl_federation",
                 "website_compare_sites",
-                "http://127.0.0.1:8782/harbor_hub"
+                "https://harbor-hub.kittenlabs.dev/harbor_hub"
             ]
         },
         {

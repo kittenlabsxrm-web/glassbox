@@ -2,7 +2,7 @@
   "version": 1,
   "networks": {
     "harbor_hub": {
-      "glassbox_auditor": "http://127.0.0.1:8781/glassbox_auditor"
+      "glassbox_auditor": "https://glassbox.kittenlabs.dev/glassbox_auditor"
     }
   }
 }

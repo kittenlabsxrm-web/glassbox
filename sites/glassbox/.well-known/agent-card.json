@@ -1,7 +1,7 @@
 {
   "name": "Glassbox",
   "description": "Open Agentic Web explorer, Stage 1 conformance checker, and Section 5 trust auditor with live federation graphing.",
-  "url": "http://127.0.0.1:8781/",
+  "url": "https://glassbox.kittenlabs.dev/",
   "version": "1.0.0",
   "provider": {
     "organization": "KittenLabs",

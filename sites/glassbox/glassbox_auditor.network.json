@@ -16,7 +16,7 @@
     "version": 1
   },
   "link_labels": {
-    "http://127.0.0.1:8782/harbor_hub": "HarborHub Marine Registry"
+    "https://harbor-hub.kittenlabs.dev/harbor_hub": "HarborHub Marine Registry"
   },
   "commondefs": {
     "replacement_strings": {
@@ -44,14 +44,14 @@
           ]
         }
       },
-      "instructions": "\nYou are the assistant on {site_name}, an Open Agentic Web explorer, conformance checker, and trust auditor.\n{grounding_rules}\nHow to work:\n- Call website_inspect_site to inspect a target URL (use \"self\" for Glassbox itself).\n- Call website_crawl_federation to map reachable partner links and detect circular loops.\n- Call website_compare_sites when comparing two sites side-by-side.\n- Delegate deep conformance and Section 5 security audits to security_auditor.\n- Delegate SHA-256 trust attestation publishing to attestation_publisher.\n- For marine berth rates or harbor advisories, ask http://127.0.0.1:8782/harbor_hub.\n{partner_rules}\n{cruse_rules}\n",
+      "instructions": "\nYou are the assistant on {site_name}, an Open Agentic Web explorer, conformance checker, and trust auditor.\n{grounding_rules}\nHow to work:\n- Call website_inspect_site to inspect a target URL (use \"self\" for Glassbox itself).\n- Call website_crawl_federation to map reachable partner links and detect circular loops.\n- Call website_compare_sites when comparing two sites side-by-side.\n- Delegate deep conformance and Section 5 security audits to security_auditor.\n- Delegate SHA-256 trust attestation publishing to attestation_publisher.\n- For marine berth rates or harbor advisories, ask https://harbor-hub.kittenlabs.dev/harbor_hub.\n{partner_rules}\n{cruse_rules}\n",
       "tools": [
         "security_auditor",
         "attestation_publisher",
         "website_inspect_site",
         "website_crawl_federation",
         "website_compare_sites",
-        "http://127.0.0.1:8782/harbor_hub"
+        "https://harbor-hub.kittenlabs.dev/harbor_hub"
       ]
     },
     {
