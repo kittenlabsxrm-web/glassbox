@@ -41,7 +41,9 @@ function isOriginValid(originStr) {
 }
 
 function hasCorsAllow(res) {
-  if (!res || !res.cors) return false;
+  if (!res) return false;
+  if (res.corsVerifiedByBrowser === true) return true;
+  if (!res.cors) return false;
   const val = res.cors.trim();
   return val === "*" || val.startsWith("http://") || val.startsWith("https://");
 }

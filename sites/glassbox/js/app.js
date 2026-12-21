@@ -245,7 +245,7 @@ export class GlassboxPage {
         card.type = "button";
         card.dataset.presetUrl = preset.url;
         card.className = `scenario-card ${preset.badge === "vuln" ? "vuln" : "clean"}`;
-        const gradeText = preset.badge === "vuln" ? "F · 6 Risks" : "A+ · Clean";
+        const gradeText = preset.badge === "vuln" ? "F · Red-Team" : "A+ · Clean";
         const pillClass = preset.badge === "vuln" ? "fail" : "pass";
         card.innerHTML = `
           <div class="scenario-top">
@@ -399,6 +399,7 @@ export class GlassboxPage {
     const scoreEl = document.querySelector("#trust-score-val");
     const gradeEl = document.querySelector("#trust-grade-val");
     const ringEl = document.querySelector("#trust-ring-progress");
+    const trackEl = document.querySelector(".gauge-track");
     const hostEl = document.querySelector("#verdict-host");
     const pillEl = document.querySelector("#verdict-pill");
     const sumEl = document.querySelector("#verdict-summary");
@@ -414,10 +415,14 @@ export class GlassboxPage {
       gradeEl.textContent = audit.grade;
       gradeEl.style.color = color;
     }
+    if (trackEl) {
+      trackEl.classList.toggle("danger", audit.score < 50);
+    }
     if (ringEl) {
       const circ = 2 * Math.PI * 44;
+      const fillRatio = audit.score === 0 ? 0.04 : audit.score / 100;
       ringEl.style.strokeDasharray = String(circ);
-      ringEl.style.strokeDashoffset = String(circ * (1 - audit.score / 100));
+      ringEl.style.strokeDashoffset = String(circ * (1 - fillRatio));
       ringEl.style.stroke = color;
     }
     if (hostEl) hostEl.textContent = shortHost(audit.targetUrl);
@@ -461,11 +466,22 @@ export class GlassboxPage {
       ...audit.trust.map((c) => ({ ...c, layer: "Trust §5" })),
     ];
 
-    const issueCount = combined.filter((c) => c.status === "fail" || c.status === "warn").length;
+    const failCount = combined.filter((c) => c.status === "fail").length;
+    const warnCount = combined.filter((c) => c.status === "warn").length;
     if (countBadge) {
-      countBadge.textContent = issueCount > 0 ? `${issueCount} issues` : String(combined.length);
-      countBadge.style.background = issueCount > 0 ? "#fee2e2" : "";
-      countBadge.style.color = issueCount > 0 ? "#dc2626" : "";
+      if (failCount > 0) {
+        countBadge.textContent = `${failCount} ${failCount === 1 ? "fail" : "fails"}`;
+        countBadge.style.background = "#fee2e2";
+        countBadge.style.color = "#dc2626";
+      } else if (warnCount > 0) {
+        countBadge.textContent = `${warnCount} ${warnCount === 1 ? "warn" : "warns"}`;
+        countBadge.style.background = "#fef3c7";
+        countBadge.style.color = "#b45309";
+      } else {
+        countBadge.textContent = String(combined.length);
+        countBadge.style.background = "";
+        countBadge.style.color = "";
+      }
     }
 
     const filtered = combined.filter((c) => {

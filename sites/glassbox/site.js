@@ -32,7 +32,7 @@ export class AssistantMount {
         && (!booted.engine.byokKey || booted.engine.byokKey === "demo");
       if (status) {
         status.textContent = needsKey
-          ? "No-key visual studio is live on the left. Add your own API key in AI model settings below for live agent chat."
+          ? "No-key visual studio is live above. Add your own API key in AI model settings below for live agent chat."
           : "Glassbox multi-agent runtime connected.";
       }
       if (!needsKey) {

@@ -1,6 +1,6 @@
 // Interactive 4-column HTML + SVG Swimlane Architecture Map for Open Agentic Websites.
-// Renders crisp, readable HTML node cards in 4 semantic columns with dynamic cubic
-// Bezier SVG connectors that stay aligned across resizes.
+// Adjacent-column edges use smooth cubic Beziers; skip-column edges route cleanly
+// along a bottom bus rail so zero lines ever slice behind intermediate cards.
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -27,10 +27,12 @@ export class FederationGraph {
     this.onSelect = onSelect;
     this.selectedId = null;
     this.edges = [];
+    this.nodeMeta = new Map();
     this.canvasEl = null;
     this.svgEl = null;
     this.nodeEls = new Map();
     this.resizeObserver = null;
+    this.rafPending = false;
   }
 
   zoom() {
@@ -38,7 +40,16 @@ export class FederationGraph {
   }
 
   resetView() {
-    this.redrawEdges();
+    this.scheduleRedraw();
+  }
+
+  scheduleRedraw() {
+    if (this.rafPending) return;
+    this.rafPending = true;
+    requestAnimationFrame(() => {
+      this.rafPending = false;
+      this.redrawEdges();
+    });
   }
 
   render(inspection, audit, federation = null) {
@@ -48,6 +59,7 @@ export class FederationGraph {
     }
     this.container.textContent = "";
     this.nodeEls.clear();
+    this.nodeMeta.clear();
     this.edges = [];
 
     if (!inspection) {
@@ -72,7 +84,6 @@ export class FederationGraph {
     const hasOpenPolicy = Boolean(audit?.trust?.some((c) => c.code === "T2" && c.status === "fail"));
     const hasSlyLeak = Boolean(audit?.trust?.some((c) => c.code === "T3" && c.status === "fail"));
 
-    // Build wrapper + background SVG + 4-column CSS grid
     const canvas = document.createElement("div");
     canvas.className = "swimlane-canvas";
     this.canvasEl = canvas;
@@ -102,30 +113,37 @@ export class FederationGraph {
       return list;
     };
 
-    const makeCard = (list, opts) => {
+    const makeCard = (list, col, opts) => {
       const card = document.createElement("button");
       card.type = "button";
       card.className = `arch-node ${opts.variant || "default"}${this.selectedId === opts.id ? " selected" : ""}`;
       card.dataset.nodeId = opts.id;
+      card.title = opts.title;
 
-      const top = document.createElement("div");
-      top.className = "arch-node-top";
-      const title = document.createElement("strong");
-      title.textContent = opts.title;
-      top.append(title);
+      const eyebrow = document.createElement("div");
+      eyebrow.className = "arch-node-eyebrow";
+      const roleSpan = document.createElement("span");
+      roleSpan.className = "arch-node-role";
+      roleSpan.textContent = opts.role || "";
+      eyebrow.append(roleSpan);
 
       if (opts.pill) {
         const pill = document.createElement("span");
         pill.className = `node-pill ${opts.pillClass || "neutral"}`;
         pill.textContent = opts.pill;
-        top.append(pill);
+        eyebrow.append(pill);
       }
+
+      const title = document.createElement("strong");
+      title.className = "arch-node-title";
+      title.textContent = opts.title;
+      title.title = opts.title;
 
       const sub = document.createElement("span");
       sub.className = "arch-node-sub";
       sub.textContent = opts.subtitle;
 
-      card.append(top, sub);
+      card.append(eyebrow, title, sub);
 
       if (opts.meta) {
         const meta = document.createElement("span");
@@ -145,26 +163,31 @@ export class FederationGraph {
 
       list.append(card);
       this.nodeEls.set(opts.id, card);
+      this.nodeMeta.set(opts.id, { col });
     };
 
-    // Column 1: Entry Manifest
-    const colManifest = makeLane("1. Manifest", "1 file");
-    const corsOk = Boolean(inspection.manifest?.cors);
+    // Column 1: Manifest & Discovery
+    const hasLinks = Boolean(inspection.links?.ok && inspection.links?.parsed);
+    const col1Count = hasLinks ? 2 : 1;
+    const colManifest = makeLane("1. Manifest", `${col1Count} file${col1Count === 1 ? "" : "s"}`);
+    const corsOk = Boolean(inspection.manifest?.cors || inspection.manifest?.corsVerifiedByBrowser);
     const policyMode = inspection.manifest?.parsed?.peer_policy?.mode || "closed";
-    makeCard(colManifest, {
+    makeCard(colManifest, 0, {
       id: "manifest",
+      role: "Entry",
       title: "agent-manifest.json",
       subtitle: shortHost(inspection.baseUrl),
-      meta: `CORS: ${corsOk ? inspection.manifest.cors : "Missing"} · policy: ${policyMode}`,
+      meta: `CORS: ${corsOk ? "OK" : "Missing"} · policy: ${policyMode}`,
       pill: hasOpenPolicy ? "T2 Open" : corsOk ? "Public" : "No CORS",
       pillClass: hasOpenPolicy || !corsOk ? "fail" : "pass",
       variant: hasOpenPolicy || !corsOk ? "danger" : "manifest",
       data: inspection.manifest?.parsed || {},
     });
 
-    if (inspection.links?.ok && inspection.links?.parsed) {
-      makeCard(colManifest, {
+    if (hasLinks) {
+      makeCard(colManifest, 0, {
         id: "links",
+        role: "Peers",
         title: "links.json",
         subtitle: "Cross-site peer index",
         meta: `${peers.filter((p) => p.source.startsWith("links.json")).length} peer link(s)`,
@@ -191,10 +214,11 @@ export class FederationGraph {
           : isFront
             ? "Front"
             : "Specialist";
-        makeCard(colAgents, {
+        makeCard(colAgents, 1, {
           id: `agent:${agent.name}`,
+          role: isFront ? "Orchestrator" : "Agent",
           title: agent.name,
-          subtitle: isFront ? "Entry orchestrator" : "Delegated specialist",
+          subtitle: isFront ? "Entry point" : "Delegated specialist",
           meta: `${(Array.isArray(agent.tools) ? agent.tools : []).length} tool link(s)`,
           pill: pillText,
           pillClass: flagged ? "fail" : isFront ? "info" : "pass",
@@ -207,7 +231,7 @@ export class FederationGraph {
       });
     }
 
-    // Column 3: Grounded Tools
+    // Column 3: Tools & Actions
     const uniqueToolRefs = new Set([
       ...actionNames.map((n) => `website_${n}`),
       ...toolboxes.map((t) => t.name),
@@ -233,8 +257,9 @@ export class FederationGraph {
           && !actionNames.includes(cleanName)
           && !toolboxes.some((tb) => tb.name === tName);
         const isIrreversible = /publish|reserve|charge|delete|cancel|book/i.test(tName);
-        makeCard(colTools, {
+        makeCard(colTools, 2, {
           id: `tool:${tName}`,
+          role: isDangling ? "Error" : "Action",
           title: cleanName,
           subtitle: isDangling ? "Unresolved reference" : isIrreversible ? "Irreversible action" : "Read-only action",
           pill: isDangling ? "N8 Missing" : isIrreversible ? "Asks first" : "Read",
@@ -261,8 +286,9 @@ export class FederationGraph {
         } catch {
           isCycle = false;
         }
-        makeCard(colPeers, {
+        makeCard(colPeers, 3, {
           id: `peer:${peer.url}`,
+          role: "Remote",
           title: peer.label && peer.label !== peer.url ? peer.label : shortHost(peer.url),
           subtitle: shortHost(peer.url),
           meta: peer.source,
@@ -321,12 +347,10 @@ export class FederationGraph {
     }
 
     this.container.append(canvas);
-
-    // Draw edges after layout settles
-    requestAnimationFrame(() => this.redrawEdges());
+    this.scheduleRedraw();
 
     if (typeof ResizeObserver !== "undefined") {
-      this.resizeObserver = new ResizeObserver(() => this.redrawEdges());
+      this.resizeObserver = new ResizeObserver(() => this.scheduleRedraw());
       this.resizeObserver.observe(canvas);
     }
   }
@@ -363,30 +387,44 @@ export class FederationGraph {
       svgEl("path", { d: "M 0 1.2 L 10 5 L 0 8.8 z", fill: color }, marker);
     }
 
+    let busIndex = 0;
+
     for (const edge of this.edges) {
       const fromEl = this.nodeEls.get(edge.from);
       const toEl = this.nodeEls.get(edge.to);
       if (!fromEl || !toEl) continue;
 
+      const fromCol = this.nodeMeta.get(edge.from)?.col ?? 0;
+      const toCol = this.nodeMeta.get(edge.to)?.col ?? 0;
       const r1 = fromEl.getBoundingClientRect();
       const r2 = toEl.getBoundingClientRect();
 
-      const sameCol = Math.abs(r1.left - r2.left) < 20;
       let d;
-      if (sameCol) {
-        // Vertical arc along the right edge for agent-to-specialist delegation
+      if (fromCol === toCol) {
+        // Neat right-side vertical arc for same-column delegation
         const x1 = r1.right - box.left;
         const y1 = r1.top + r1.height / 2 - box.top;
         const x2 = r2.right - box.left;
         const y2 = r2.top + r2.height / 2 - box.top;
-        const bulge = Math.max(x1, x2) + 22;
+        const bulge = Math.max(x1, x2) + 20;
         d = `M ${x1} ${y1} C ${bulge} ${y1}, ${bulge} ${y2}, ${x2} ${y2}`;
+      } else if (toCol - fromCol > 1) {
+        // Skip-column edge: route cleanly underneath all cards along the bottom bus rail!
+        const x1 = r1.left + r1.width / 2 - box.left;
+        const y1 = r1.bottom - box.top;
+        const x2 = r2.left + r2.width / 2 - box.left;
+        const y2 = r2.bottom - box.top;
+        const railY = box.height - 10 - (busIndex % 4) * 8;
+        busIndex += 1;
+        const r = 8;
+        d = `M ${x1} ${y1} L ${x1} ${railY - r} Q ${x1} ${railY} ${x1 + r} ${railY} L ${x2 - r} ${railY} Q ${x2} ${railY} ${x2} ${railY - r} L ${x2} ${y2 + 3}`;
       } else {
+        // Adjacent column: smooth horizontal cubic Bezier
         const x1 = r1.right - box.left;
         const y1 = r1.top + r1.height / 2 - box.top;
         const x2 = r2.left - box.left;
         const y2 = r2.top + r2.height / 2 - box.top;
-        const dx = Math.max(36, Math.abs(x2 - x1) * 0.45);
+        const dx = Math.max(24, Math.abs(x2 - x1) * 0.48);
         d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
       }
 
@@ -395,7 +433,7 @@ export class FederationGraph {
         d,
         fill: "none",
         stroke: color,
-        "stroke-opacity": edge.kind === "danger" ? "0.9" : "0.55",
+        "stroke-opacity": edge.kind === "danger" ? "0.85" : "0.55",
         "stroke-width": edge.kind === "danger" ? "2" : "1.6",
         "stroke-dasharray": edge.dashed ? "5 4" : "",
         class: edge.dashed ? "swimlane-edge-flow" : "",

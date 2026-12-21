@@ -75,6 +75,15 @@ async function fetchArtifact(url, timeoutMs = 12000) {
     response.headers.forEach((v, k) => {
       headers[k.toLowerCase()] = v;
     });
+    const isCrossOrigin = typeof window !== "undefined" && (() => {
+      try {
+        return new URL(url).origin !== window.location.origin;
+      } catch {
+        return false;
+      }
+    })();
+    const rawCors = headers["access-control-allow-origin"] || "";
+    const corsVerifiedByBrowser = Boolean(response.ok && isCrossOrigin && !rawCors);
     return {
       ok: response.ok,
       url,
@@ -84,7 +93,8 @@ async function fetchArtifact(url, timeoutMs = 12000) {
       statusText: response.statusText,
       latencyMs,
       bytes: text.length,
-      cors: headers["access-control-allow-origin"] || "",
+      cors: rawCors || (corsVerifiedByBrowser ? "* (verified by browser CORS)" : ""),
+      corsVerifiedByBrowser,
       contentType: headers["content-type"] || "",
       headers,
       text,
