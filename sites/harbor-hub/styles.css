@@ -125,6 +125,7 @@ input, select {
   font-size: 13px;
 }
 
+section[id], #assistant { scroll-margin-top: 72px; }
 .site-footer {
   max-width: 1040px;
   margin: 0 auto;
@@ -156,8 +157,29 @@ input, select {
   gap: 14px;
   margin-top: 14px;
 }
-#agent-app.ns-composed-app [data-ns-slot="chat"] { height: 520px; }
-#agent-app .ns-chat { background: var(--ns-bg); border-radius: 10px; }
+#agent-app.ns-composed-app [data-ns-slot="chat"] {
+  height: 520px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+#agent-app .ns-chat {
+  background: var(--ns-bg);
+  border-radius: 10px;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+}
+#agent-app [data-ns-slot="agents"] {
+  max-height: 520px;
+  overflow: auto;
+}
+#agent-app [data-ns-slot="settings"] {
+  margin-top: 14px;
+  position: relative;
+  z-index: 2;
+  clear: both;
+}
 #agent-app input[type="checkbox"],
 #agent-app input[type="radio"] { width: auto; }
 #agent-app .ns-header { flex-wrap: wrap; }

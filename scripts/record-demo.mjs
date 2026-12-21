@@ -275,13 +275,13 @@ async function run() {
     await sleep(300);
     await cdp.eval(`document.querySelector('.scenario-card.vuln')?.click()`);
     await sleep(2200);
-    await cdp.eval(`window.scrollTo(0, 200)`);
+    await cdp.eval(`document.querySelector('#verdict').scrollIntoView({ behavior: 'instant', block: 'start' })`);
     await sleep(400);
     const s3a = await capture("s3_vuln_verdict");
     await cdp.eval(`document.querySelector('#workspace').scrollIntoView({ behavior: 'instant', block: 'start' })`);
     await sleep(400);
     const s3b = await capture("s3_vuln_topology");
-    await cdp.eval(`document.querySelector('[data-tab-btn="audit"]')?.click()`);
+    await cdp.eval(`document.querySelector('[data-tab-btn="audit"]')?.click(); document.querySelector('#workspace').scrollIntoView({ behavior: 'instant', block: 'start' });`);
     await sleep(400);
     const s3c = await capture("s3_vuln_checks");
     const c3 = path.join(TMP_DIR, "clips", "03.mp4");
@@ -313,13 +313,15 @@ async function run() {
     clipPaths.push(c4);
 
     // Scene 5: Clean Partner HarborHub & BYOK Runtime
-    await cdp.eval(`document.querySelectorAll('.scenario-card')[1]?.click(); window.scrollTo(0, 180);`);
+    await cdp.eval(`document.querySelectorAll('.scenario-card')[1]?.click();`);
     await sleep(1600);
+    await cdp.eval(`document.querySelector('#verdict').scrollIntoView({ behavior: 'instant', block: 'start' })`);
+    await sleep(300);
     const s5a = await capture("s5_harbor_verdict");
     await cdp.eval(`document.querySelector('#assistant').scrollIntoView({ behavior: 'instant', block: 'start' })`);
     await sleep(500);
     const s5b = await capture("s5_runtime_top");
-    await cdp.eval(`window.scrollBy(0, 260)`);
+    await cdp.eval(`document.querySelector('[data-ns-slot="settings"]')?.scrollIntoView({ behavior: 'instant', block: 'center' })`);
     await sleep(400);
     const s5c = await capture("s5_runtime_chat");
     const c5 = path.join(TMP_DIR, "clips", "05.mp4");
