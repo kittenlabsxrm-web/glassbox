@@ -141,7 +141,10 @@
               <button type="button" class="filter-btn" data-filter-btn="stage1">Stage 1 (21)</button>
               <button type="button" class="filter-btn" data-filter-btn="trust">Trust Shield (8)</button>
             </div>
-            <span class="muted">Failing and warning checks are pinned first.</span>
+            <div class="filter-right">
+              <span class="muted">Failing and warning checks are pinned first.</span>
+              <button type="button" id="export-json-btn" class="btn btn-secondary">Export JSON</button>
+            </div>
           </div>
           <div id="checks-table" class="checks-list"></div>
         </div>
@@ -161,6 +164,7 @@
                 <input id="attestation-note" type="text" maxlength="160" placeholder="Optional auditor note (e.g. Verified pre-launch)">
                 <button type="button" id="publish-badge-btn" class="btn btn-primary">Publish</button>
                 <button type="button" id="copy-badge-btn" class="btn btn-secondary">Copy SVG</button>
+                <button type="button" id="export-json-badge-btn" class="btn btn-secondary">Export JSON</button>
               </div>
               <pre id="badge-svg-code" class="code-box"></pre>
 
@@ -186,10 +190,19 @@
           <div class="panel-head">
             <div>
               <h2>Side-by-Side Comparison</h2>
-              <p class="muted">Contrast a compliant federated partner against a red-team target.</p>
+              <p class="muted">Compare any two Open Agentic Websites side-by-side by Trust Score, Stage 1 status, and differing rules.</p>
             </div>
-            <button type="button" id="run-compare-btn" class="btn btn-secondary">Compare HarborHub vs VulnLab</button>
+            <div class="compare-preset-btns">
+              <button type="button" id="compare-use-active-btn" class="btn btn-secondary">Use Active Site as A</button>
+              <button type="button" id="run-compare-btn" class="btn btn-secondary">HarborHub vs VulnLab</button>
+            </div>
           </div>
+          <form id="compare-form" class="compare-form">
+            <input id="compare-url-a" type="url" placeholder="https://site-a.example/" aria-label="Site A URL" required>
+            <span class="compare-vs">vs</span>
+            <input id="compare-url-b" type="url" placeholder="https://site-b.example/" aria-label="Site B URL" required>
+            <button type="submit" class="btn btn-primary">Compare</button>
+          </form>
           <div id="compare-output"></div>
         </div>
       </section>

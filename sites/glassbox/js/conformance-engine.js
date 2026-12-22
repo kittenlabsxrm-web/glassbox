@@ -695,3 +695,21 @@ export function compareAudits(auditA, auditB) {
     }).filter((row) => row.differs),
   };
 }
+
+export function buildAuditExportPayload(inspection, audit, receipt = null) {
+  return {
+    tool: "Glassbox",
+    schemaVersion: "1.0",
+    exportedAt: new Date().toISOString(),
+    targetUrl: audit.targetUrl,
+    score: audit.score,
+    grade: audit.grade,
+    stage1Summary: audit.stage1Summary,
+    trustSummary: audit.trustSummary,
+    sha256: receipt?.sha256 || null,
+    peerUrls: inspection?.peerUrls || [],
+    stage1: audit.stage1,
+    trust: audit.trust,
+    patches: audit.patches,
+  };
+}

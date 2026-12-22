@@ -1,6 +1,6 @@
 import { SITE_ENV } from "./env-config.js";
 import { SiteInspector, siteBaseUrl } from "./inspector.js";
-import { auditInspection, compareAudits } from "./conformance-engine.js";
+import { auditInspection, compareAudits, buildAuditExportPayload } from "./conformance-engine.js";
 import { FederationGraph } from "./federation-graph.js";
 import { createAttestationReceipt, buildTrustBadgeSvg } from "./badge-generator.js";
 import { runGuidedDemo } from "./guided-demo.js";
@@ -209,6 +209,28 @@ export class GlassboxPage {
     };
   }
 
+  async exportAuditJson() {
+    if (!this.activeUrl) return;
+    const inspection = this.inspections.get(this.activeUrl);
+    const audit = this.audits.get(this.activeUrl);
+    if (!inspection || !audit) return;
+    const receipt = this.lastBadgeReceipt && this.lastBadgeReceipt.targetUrl === audit.targetUrl
+      ? this.lastBadgeReceipt
+      : await createAttestationReceipt(inspection, audit, "Exported JSON report");
+    const payload = buildAuditExportPayload(inspection, audit, receipt);
+    const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], { type: "application/json; charset=utf-8" });
+    const objectUrl = URL.createObjectURL(blob);
+    const hostSlug = shortHost(this.activeUrl).replace(/[^a-z0-9.-]/gi, "_");
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = `glassbox-audit-${hostSlug}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    this.setStatus(`Exported JSON audit report for ${shortHost(this.activeUrl)}.`);
+  }
+
   switchTab(tabName) {
     this.activeTab = tabName;
     if (typeof document === "undefined") return;
@@ -371,8 +393,46 @@ export class GlassboxPage {
       }
     });
 
+    const compareForm = document.querySelector("#compare-form");
+    const compareUrlA = document.querySelector("#compare-url-a");
+    const compareUrlB = document.querySelector("#compare-url-b");
+    if (compareUrlA && !compareUrlA.value) compareUrlA.value = `${SITE_ENV.harborOrigin}/`;
+    if (compareUrlB && !compareUrlB.value) compareUrlB.value = `${SITE_ENV.vulnOrigin}/`;
+
+    compareForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!compareUrlA?.value || !compareUrlB?.value) return;
+      this.setStatus(`Comparing ${shortHost(compareUrlA.value)} vs ${shortHost(compareUrlB.value)}...`);
+      const res = await this.compareSites(compareUrlA.value, compareUrlB.value);
+      if (!res.ok) this.setStatus(`Compare error: ${res.reason}`);
+      else this.setStatus(`Compared ${shortHost(res.siteA.url)} (${res.siteA.score}) vs ${shortHost(res.siteB.url)} (${res.siteB.score}).`);
+    });
+
+    document.querySelector("#compare-use-active-btn")?.addEventListener("click", async () => {
+      const siteA = this.activeUrl || `${window.location.origin}/`;
+      const siteB = compareUrlB?.value || `${SITE_ENV.vulnOrigin}/`;
+      if (compareUrlA) compareUrlA.value = siteA;
+      if (compareUrlB) compareUrlB.value = siteB;
+      this.setStatus(`Comparing ${shortHost(siteA)} vs ${shortHost(siteB)}...`);
+      const res = await this.compareSites(siteA, siteB);
+      if (!res.ok) this.setStatus(`Compare error: ${res.reason}`);
+      else this.setStatus(`Compared ${shortHost(res.siteA.url)} (${res.siteA.score}) vs ${shortHost(res.siteB.url)} (${res.siteB.score}).`);
+    });
+
     document.querySelector("#run-compare-btn")?.addEventListener("click", async () => {
-      await this.compareSites(`${SITE_ENV.harborOrigin}/`, `${SITE_ENV.vulnOrigin}/`);
+      const siteA = `${SITE_ENV.harborOrigin}/`;
+      const siteB = `${SITE_ENV.vulnOrigin}/`;
+      if (compareUrlA) compareUrlA.value = siteA;
+      if (compareUrlB) compareUrlB.value = siteB;
+      await this.compareSites(siteA, siteB);
+    });
+
+    document.querySelector("#export-json-btn")?.addEventListener("click", () => {
+      this.exportAuditJson();
+    });
+
+    document.querySelector("#export-json-badge-btn")?.addEventListener("click", () => {
+      this.exportAuditJson();
     });
 
     document.querySelectorAll("[data-fill-prompt]").forEach((btn) => {

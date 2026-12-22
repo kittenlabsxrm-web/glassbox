@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { auditInspection, compareAudits } from "../sites/glassbox/js/conformance-engine.js";
+import { auditInspection, compareAudits, buildAuditExportPayload } from "../sites/glassbox/js/conformance-engine.js";
 import { extractPeerUrls } from "../sites/glassbox/js/inspector.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -170,6 +170,20 @@ test("Inline HTTPS MCP tool passes N9, N10, T5; insecure HTTP MCP tool fails N9"
 test("glassbox-badge Web Component exports cleanly in Node", async () => {
   const mod = await import("../sites/glassbox/embed/glassbox-badge.js");
   assert.equal(typeof mod.GlassboxBadge, "function");
+});
+
+test("buildAuditExportPayload returns structured JSON audit report", async () => {
+  const insp = await loadLocalInspection("glassbox", "https://glassbox.kittenlabs.dev/", "glassbox_auditor.network.json", true);
+  insp.peerUrls = insp.peerUrls.map((p) => ({ ...p, url: p.url.replace("http://127.0.0.1:8782", "https://harbor-hub.kittenlabs.dev") }));
+  const audit = auditInspection(insp);
+  const receipt = { sha256: "abc123def456" };
+  const payload = buildAuditExportPayload(insp, audit, receipt);
+  assert.equal(payload.tool, "Glassbox");
+  assert.equal(payload.schemaVersion, "1.0");
+  assert.equal(payload.score, audit.score);
+  assert.equal(payload.stage1.length, 21);
+  assert.equal(payload.trust.length, 8);
+  assert.equal(payload.sha256, "abc123def456");
 });
 
 test("Zero em-dashes exist in authored site files and docs", async () => {
