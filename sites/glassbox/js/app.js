@@ -1,8 +1,9 @@
 import { SITE_ENV } from "./env-config.js";
 import { SiteInspector, siteBaseUrl } from "./inspector.js";
-import { auditInspection, compareAudits, buildAuditExportPayload } from "./conformance-engine.js";
+import { auditInspection, compareAudits, buildAuditExportPayload, buildUnifiedDiffPatch } from "./conformance-engine.js";
 import { FederationGraph } from "./federation-graph.js";
 import { createAttestationReceipt, buildTrustBadgeSvg } from "./badge-generator.js";
+import { buildDeclineEvent, evaluateRedTeamGate, finalizeReplayEvent, executeApprovedBridgeCall } from "./consent-replay.js";
 import { runGuidedDemo } from "./guided-demo.js";
 
 function escapeHtml(text) {
@@ -27,6 +28,7 @@ export class GlassboxPage {
     this.audits = new Map();
     this.federations = new Map();
     this.attestations = [];
+    this.replayEvents = [];
     this.activeUrl = null;
     this.activeTab = "topology";
     this.activeFilter = "all";
@@ -229,6 +231,49 @@ export class GlassboxPage {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     this.setStatus(`Exported JSON audit report for ${shortHost(this.activeUrl)}.`);
+  }
+
+  downloadUnifiedPatch() {
+    if (!this.activeUrl) return;
+    const inspection = this.inspections.get(this.activeUrl);
+    const audit = this.audits.get(this.activeUrl);
+    if (!audit) return;
+    const patchText = buildUnifiedDiffPatch(inspection, audit);
+    const blob = new Blob([patchText], { type: "text/x-diff; charset=utf-8" });
+    const objectUrl = URL.createObjectURL(blob);
+    const hostSlug = shortHost(this.activeUrl).replace(/[^a-z0-9.-]/gi, "_");
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = `glassbox-fixes-${hostSlug}.patch`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    this.setStatus(`Downloaded unified diff patch (${audit.patches.length} fix block(s)) for ${shortHost(this.activeUrl)}.`);
+  }
+
+  exportReplayTranscript() {
+    if (!this.replayEvents.length) {
+      this.setStatus("Run at least one Consent Replay check before exporting.");
+      return;
+    }
+    const payload = {
+      tool: "Glassbox Consent Replay",
+      schemaVersion: "1.0",
+      exportedAt: new Date().toISOString(),
+      note: "Sanitized behavioral transcript. Local sly_data values are never included.",
+      events: this.replayEvents,
+    };
+    const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], { type: "application/json; charset=utf-8" });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = "glassbox-consent-replay.json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    this.setStatus(`Exported ${this.replayEvents.length} sanitized Consent Replay event(s).`);
   }
 
   switchTab(tabName) {
@@ -435,6 +480,86 @@ export class GlassboxPage {
       this.exportAuditJson();
     });
 
+    document.querySelector("#download-patch-btn")?.addEventListener("click", () => {
+      this.downloadUnifiedPatch();
+    });
+
+    document.querySelector("#export-replay-btn")?.addEventListener("click", () => {
+      this.exportReplayTranscript();
+    });
+
+    const harborHostEl = document.querySelector("#replay-harbor-origin");
+    const vulnHostEl = document.querySelector("#replay-vuln-origin");
+    if (harborHostEl) harborHostEl.textContent = shortHost(`${SITE_ENV.harborOrigin}/`);
+    if (vulnHostEl) vulnHostEl.textContent = shortHost(`${SITE_ENV.vulnOrigin}/`);
+
+    document.querySelector("#replay-decline-btn")?.addEventListener("click", async () => {
+      const ev = await finalizeReplayEvent(buildDeclineEvent({
+        id: "harbor-consent",
+        targetOrigin: SITE_ENV.harborOrigin,
+        action: "check_berth_availability",
+        privateContext: { visitor_note: "Private note kept local", api_key: "NEVER_SENT" },
+      }));
+      this.replayEvents.unshift(ev);
+      this.renderReplayLog();
+      this.setStatus("Consent declined: verified zero network calls and zero iframes created.");
+    });
+
+    const approveBtn = document.querySelector("#replay-approve-btn");
+    approveBtn?.addEventListener("click", async () => {
+      approveBtn.disabled = true;
+      this.setStatus("Connecting to HarborHub ActionBridge via MessageChannel...");
+      try {
+        const ev = await executeApprovedBridgeCall(
+          `${SITE_ENV.harborOrigin}/bridge/action-bridge.html`,
+          "HarborHub Marine Registry",
+          "check_berth_availability",
+          { berthId: "A-04", nights: 2 },
+          { visitor_note: "Private note kept local", api_key: "NEVER_SENT" }
+        );
+        this.replayEvents.unshift(ev);
+        this.renderReplayLog();
+        this.setStatus(`Live ActionBridge call completed in ${ev.latencyMs}ms (mutations withheld: ${ev.withheldMutations}).`);
+      } catch (err) {
+        this.replayEvents.unshift({
+          id: `err-${Date.now().toString(36)}`,
+          timestamp: new Date().toISOString(),
+          decision: "BRIDGE_ERROR",
+          targetOrigin: SITE_ENV.harborOrigin,
+          action: "check_berth_availability",
+          networkCallsSent: 1,
+          bytesDisclosed: 0,
+          slyDataKeptLocal: ["visitor_note", "api_key"],
+          note: String(err?.message || err),
+          digestSha256: "",
+        });
+        this.renderReplayLog();
+        this.setStatus(`ActionBridge error: ${err?.message || err}`);
+      } finally {
+        approveBtn.disabled = false;
+      }
+    });
+
+    const blockBtn = document.querySelector("#replay-block-btn");
+    blockBtn?.addEventListener("click", async () => {
+      blockBtn.disabled = true;
+      this.setStatus("Evaluating VulnLab against pre-dispatch policy gate...");
+      try {
+        const vulnUrl = `${SITE_ENV.vulnOrigin}/`;
+        if (!this.audits.has(vulnUrl)) {
+          await this.inspectSite(vulnUrl);
+          this.switchTab("replay");
+        }
+        const vulnAudit = this.audits.get(vulnUrl);
+        const ev = await finalizeReplayEvent(evaluateRedTeamGate(vulnAudit));
+        this.replayEvents.unshift(ev);
+        this.renderReplayLog();
+        this.setStatus(`Policy gate blocked unsafe VulnLab call (${ev.matchedRules.join(", ")}). Zero bytes disclosed.`);
+      } finally {
+        blockBtn.disabled = false;
+      }
+    });
+
     document.querySelectorAll("[data-fill-prompt]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const input = document.querySelector("#ns-input");
@@ -632,6 +757,10 @@ export class GlassboxPage {
 
   async renderPatchesAndBadge(inspection, audit) {
     const patchList = document.querySelector("#patch-list");
+    const dlPatchBtn = document.querySelector("#download-patch-btn");
+    if (dlPatchBtn && audit) {
+      dlPatchBtn.disabled = audit.patches.length === 0;
+    }
     if (patchList && audit) {
       patchList.textContent = "";
       if (!audit.patches.length) {
@@ -753,6 +882,58 @@ export class GlassboxPage {
         <code>sha256: ${escapeHtml(item.sha256)}</code>
       `;
       list.append(row);
+    }
+  }
+
+  renderReplayLog() {
+    const container = document.querySelector("#replay-log");
+    if (!container) return;
+    container.textContent = "";
+    if (!this.replayEvents.length) {
+      const p = document.createElement("p");
+      p.className = "empty-note";
+      p.textContent = "Run Decline, Approve, or Policy Gate above to record live behavioral proof.";
+      container.append(p);
+      return;
+    }
+    for (const ev of this.replayEvents) {
+      const cls = ev.decision === "APPROVED_BY_VISITOR"
+        ? "approved"
+        : ev.decision === "DECLINED_BY_VISITOR"
+          ? "declined"
+          : "blocked";
+      const pillCls = ev.decision === "APPROVED_BY_VISITOR"
+        ? "pass"
+        : ev.decision === "DECLINED_BY_VISITOR"
+          ? "warn"
+          : "fail";
+      const card = document.createElement("article");
+      card.className = `replay-entry ${cls}`;
+      const detailsParts = [
+        `Origin: ${shortHost(ev.targetOrigin)}`,
+        `Action: ${ev.action}`,
+        `Network calls: ${ev.networkCallsSent}`,
+        `Bytes disclosed: ${ev.bytesDisclosed}`,
+        `Kept local: ${(ev.slyDataKeptLocal || []).join(", ") || "none"}`,
+      ];
+      if (Number.isFinite(ev.latencyMs)) detailsParts.push(`Latency: ${ev.latencyMs}ms`);
+      if (Array.isArray(ev.bridgeCatalog)) detailsParts.push(`Bridge catalog: ${ev.bridgeCatalog.join(", ")}`);
+      if (Array.isArray(ev.matchedRules) && ev.matchedRules.length) detailsParts.push(`Blocked rules: ${ev.matchedRules.join(", ")}`);
+
+      const preBlock = ev.response ? `<pre>${escapeHtml(JSON.stringify(ev.response, null, 2))}</pre>` : "";
+      const digestBlock = ev.digestSha256 ? `<span class="replay-digest">snapshot sha256: ${escapeHtml(ev.digestSha256)}</span>` : "";
+
+      card.innerHTML = `
+        <div class="replay-entry-head">
+          <strong>${escapeHtml(ev.decision)}</strong>
+          <span class="pill ${pillCls}">${ev.networkCallsSent === 0 ? "0 calls" : "Live MessageChannel"}</span>
+        </div>
+        <p>${escapeHtml(ev.note || "")}</p>
+        <p>${escapeHtml(detailsParts.join(" · "))}</p>
+        ${preBlock}
+        ${digestBlock}
+      `;
+      container.append(card);
     }
   }
 }

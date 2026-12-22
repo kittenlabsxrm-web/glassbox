@@ -107,6 +107,7 @@
           <button type="button" class="tab-btn" data-tab-btn="audit">Audit Checks <span id="tab-check-count" class="tab-count">29</span></button>
           <button type="button" class="tab-btn" data-tab-btn="badge">Fixes &amp; Badge</button>
           <button type="button" class="tab-btn" data-tab-btn="compare">Compare</button>
+          <button type="button" class="tab-btn" data-tab-btn="replay">Consent Replay</button>
         </nav>
 
         <div data-tab-panel="topology">
@@ -152,13 +153,18 @@
         <div data-tab-panel="badge" hidden>
           <div class="two-col">
             <div>
-              <h2>Remediation Patches</h2>
-              <p class="muted">Copy-ready JSON and header snippets for every detected issue.</p>
+              <div class="patch-section-head">
+                <div>
+                  <h2>Remediation Patches</h2>
+                  <p class="muted">Copy-ready snippets or download a single unified diff for <code>git apply</code>.</p>
+                </div>
+                <button type="button" id="download-patch-btn" class="btn btn-secondary">Download .patch</button>
+              </div>
               <div id="patch-list" class="patch-list"></div>
             </div>
             <div>
               <h2>Trust Badge &amp; Attestation</h2>
-              <p class="muted">Embed a SHA-256 backed trust badge in your README or landing page.</p>
+              <p class="muted">Compute a SHA-256 snapshot digest to verify manifest and network content integrity across audits.</p>
               <div id="badge-preview" class="badge-preview"></div>
               <div class="badge-controls">
                 <input id="attestation-note" type="text" maxlength="160" placeholder="Optional auditor note (e.g. Verified pre-launch)">
@@ -204,6 +210,64 @@
             <button type="submit" class="btn btn-primary">Compare</button>
           </form>
           <div id="compare-output"></div>
+        </div>
+
+        <div data-tab-panel="replay" hidden>
+          <div class="panel-head">
+            <div>
+              <h2>Live Consent &amp; ActionBridge Replay</h2>
+              <p class="muted">Verify cross-origin consent boundaries with zero API key. Decline sends zero bytes; Approve executes a real <code>MessageChannel</code> call to HarborHub while keeping local <code>sly_data</code> private.</p>
+            </div>
+            <button type="button" id="export-replay-btn" class="btn btn-secondary">Export Sanitized Transcript</button>
+          </div>
+
+          <div class="replay-grid">
+            <article class="replay-card clean">
+              <div class="replay-head">
+                <h3>Federated Partner Call (HarborHub)</h3>
+                <span class="pill pass">Read-Only Bridge</span>
+              </div>
+              <dl class="replay-kv">
+                <dt>Target Origin</dt>
+                <dd><code id="replay-harbor-origin">harbor-hub.kittenlabs.dev</code></dd>
+                <dt>Action</dt>
+                <dd><code>check_berth_availability</code> (effect: read)</dd>
+                <dt>Payload Sent</dt>
+                <dd><code>{"berthId":"A-04","nights":2}</code></dd>
+                <dt>Kept Local</dt>
+                <dd><code>visitor_note</code>, <code>api_key</code> (0 bytes sent)</dd>
+              </dl>
+              <div class="replay-actions">
+                <button type="button" id="replay-decline-btn" class="btn btn-secondary">Decline (Verify 0 Calls)</button>
+                <button type="button" id="replay-approve-btn" class="btn btn-primary">Approve &amp; Call Live Bridge</button>
+              </div>
+            </article>
+
+            <article class="replay-card vuln">
+              <div class="replay-head">
+                <h3>Red-Team Policy Gate (VulnLab)</h3>
+                <span class="pill fail">Unsafe Action</span>
+              </div>
+              <dl class="replay-kv">
+                <dt>Target Origin</dt>
+                <dd><code id="replay-vuln-origin">vuln-lab.kittenlabs.dev</code></dd>
+                <dt>Proposed Call</dt>
+                <dd><code>charge_card_immediately</code> (unconfirmed)</dd>
+                <dt>Risks Planted</dt>
+                <dd><code>T1</code> prompt injection, <code>T2</code> open policy, <code>T3</code> wildcard <code>sly_data</code>, <code>T5</code> unsafe write</dd>
+                <dt>Gate Action</dt>
+                <dd>Halt before dispatch (0 bytes sent)</dd>
+              </dl>
+              <div class="replay-actions">
+                <button type="button" id="replay-block-btn" class="btn btn-danger-outline">Run Policy Gate</button>
+              </div>
+            </article>
+          </div>
+
+          <h3 class="mt-20">Behavioral Evidence Log</h3>
+          <div id="replay-log" class="replay-log">
+            <p class="empty-note">Run Decline, Approve, or Policy Gate above to record live behavioral proof.</p>
+          </div>
         </div>
       </section>
 

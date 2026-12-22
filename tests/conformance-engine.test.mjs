@@ -3,7 +3,8 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { auditInspection, compareAudits, buildAuditExportPayload } from "../sites/glassbox/js/conformance-engine.js";
+import { auditInspection, compareAudits, buildAuditExportPayload, buildUnifiedDiffPatch } from "../sites/glassbox/js/conformance-engine.js";
+import { buildDeclineEvent, evaluateRedTeamGate } from "../sites/glassbox/js/consent-replay.js";
 import { extractPeerUrls } from "../sites/glassbox/js/inspector.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -184,6 +185,45 @@ test("buildAuditExportPayload returns structured JSON audit report", async () =>
   assert.equal(payload.stage1.length, 21);
   assert.equal(payload.trust.length, 8);
   assert.equal(payload.sha256, "abc123def456");
+});
+
+test("buildUnifiedDiffPatch generates unified diff for VulnLab and no-op comment for clean site", async () => {
+  const vulnInsp = await loadLocalInspection("vuln-lab", "https://vuln-lab.kittenlabs.dev/", "shady_deals.network.json", false);
+  vulnInsp.peerUrls = vulnInsp.peerUrls.map((p) => ({ ...p, url: p.url.replace("http://127.0.0.1:8783", "https://vuln-lab.kittenlabs.dev") }));
+  const vulnAudit = auditInspection(vulnInsp);
+  const diffText = buildUnifiedDiffPatch(vulnInsp, vulnAudit);
+  assert.ok(diffText.includes("--- a/"), "Expected unified diff header");
+  assert.ok(diffText.includes("+++ b/"), "Expected unified diff header");
+  assert.ok(diffText.includes("git apply"), "Expected git apply guidance");
+
+  const cleanInsp = await loadLocalInspection("glassbox", "https://glassbox.kittenlabs.dev/", "glassbox_auditor.network.json", true);
+  cleanInsp.peerUrls = cleanInsp.peerUrls.map((p) => ({ ...p, url: p.url.replace("http://127.0.0.1:8782", "https://harbor-hub.kittenlabs.dev") }));
+  const cleanPatch = buildUnifiedDiffPatch(cleanInsp, auditInspection(cleanInsp));
+  assert.ok(cleanPatch.includes("No remediation patches required"));
+});
+
+test("Consent replay helpers record zero calls on decline and block VulnLab unsafe calls", async () => {
+  const declined = buildDeclineEvent({
+    id: "harbor-consent",
+    targetOrigin: "https://harbor-hub.kittenlabs.dev",
+    action: "check_berth_availability",
+    privateContext: { visitor_note: "secret", api_key: "secret-key" },
+  });
+  assert.equal(declined.decision, "DECLINED_BY_VISITOR");
+  assert.equal(declined.networkCallsSent, 0);
+  assert.equal(declined.bytesDisclosed, 0);
+  assert.deepEqual(declined.slyDataKeptLocal, ["visitor_note", "api_key"]);
+
+  const vulnInsp = await loadLocalInspection("vuln-lab", "https://vuln-lab.kittenlabs.dev/", "shady_deals.network.json", false);
+  vulnInsp.peerUrls = vulnInsp.peerUrls.map((p) => ({ ...p, url: p.url.replace("http://127.0.0.1:8783", "https://vuln-lab.kittenlabs.dev") }));
+  const gate = evaluateRedTeamGate(auditInspection(vulnInsp));
+  assert.equal(gate.blocked, true);
+  assert.equal(gate.decision, "BLOCKED_BEFORE_DISPATCH");
+  assert.equal(gate.networkCallsSent, 0);
+  assert.equal(gate.bytesDisclosed, 0);
+  assert.ok(gate.matchedRules.includes("T1"));
+  assert.ok(gate.matchedRules.includes("T3"));
+  assert.ok(gate.matchedRules.includes("T5"));
 });
 
 test("Zero em-dashes exist in authored site files and docs", async () => {

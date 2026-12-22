@@ -6,7 +6,7 @@ export class AssistantMount {
   static DIALOGS = {
     publish_trust_attestation: {
       title: "Publish trust attestation?",
-      sentence: "This records an immutable SHA-256 attestation receipt in the Glassbox session ledger and updates the embeddable Trust Badge.",
+      sentence: "This records a SHA-256 snapshot integrity receipt in the Glassbox session ledger and updates the embeddable Trust Badge.",
       confirm: "Publish attestation",
       decline: "Keep draft",
     },

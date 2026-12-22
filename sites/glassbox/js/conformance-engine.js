@@ -713,3 +713,68 @@ export function buildAuditExportPayload(inspection, audit, receipt = null) {
     patches: audit.patches,
   };
 }
+
+function patchTargetFile(code, primaryNetPath) {
+  if (code === "M2" || code === "N2") return "_headers";
+  if (code === "T2") return "agent-manifest.json";
+  if (code === "N9" || code === "T4") return "links.json";
+  return primaryNetPath || "network.json";
+}
+
+export function buildUnifiedDiffPatch(inspection, audit) {
+  const patches = Array.isArray(audit?.patches) ? audit.patches : [];
+  if (!patches.length) {
+    return `# No remediation patches required for ${audit?.targetUrl || "this site"} (all checks passed).\n`;
+  }
+  let host = audit.targetUrl || "site";
+  try {
+    host = new URL(audit.targetUrl).host;
+  } catch {
+    host = String(audit.targetUrl || "site");
+  }
+  let primaryNetPath = "network.json";
+  try {
+    const netUrl = inspection?.networks?.[0]?.resolvedUrl;
+    if (netUrl) {
+      const parts = new URL(netUrl).pathname.split("/").filter(Boolean);
+      if (parts.length) primaryNetPath = parts[parts.length - 1];
+    }
+  } catch {
+    primaryNetPath = "network.json";
+  }
+
+  const lines = [
+    `# Glassbox Unified Remediation Patch for ${host}`,
+    `# Generated: ${new Date().toISOString()}`,
+    `# Apply with: git apply glassbox-fixes-${host.replace(/[^a-z0-9.-]/gi, "_")}.patch`,
+    "",
+  ];
+
+  const grouped = new Map();
+  for (const p of patches) {
+    const target = patchTargetFile(p.code, primaryNetPath);
+    if (!grouped.has(target)) grouped.set(target, []);
+    grouped.get(target).push(p);
+  }
+
+  for (const [file, items] of grouped.entries()) {
+    const added = [];
+    for (const item of items) {
+      added.push(`# [${item.code}] ${item.title}`);
+      for (const ln of String(item.snippet || "").split(/\r?\n/)) {
+        added.push(ln);
+      }
+      added.push("");
+    }
+    lines.push(`diff --git a/${file} b/${file}`);
+    lines.push(`--- a/${file}`);
+    lines.push(`+++ b/${file}`);
+    lines.push(`@@ -1,0 +1,${added.length} @@`);
+    for (const ln of added) {
+      lines.push(`+${ln}`);
+    }
+    lines.push("");
+  }
+
+  return `${lines.join("\n").trimEnd()}\n`;
+}
