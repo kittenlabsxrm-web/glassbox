@@ -11,7 +11,7 @@ Browser-native explorer, Stage 1 conformance checker, and Section 5 security aud
 - **Clean Federated Partner (HarborHub):** https://harbor-hub.kittenlabs.dev/
 - **Intentional Red-Team Target (VulnLab):** https://vuln-lab.kittenlabs.dev/
 - **Source Code:** https://github.com/kittenlabsxrm-web/glassbox
-- **Demo Video:** https://youtu.be/u7sTdC8if9M
+- **Demo Video:** https://youtu.be/HqBLJk7p0Hc
 
 ## Inspiration
 The Open Agentic Web replaces walled-garden AI assistants with portable, data-only multi-agent networks published over plain HTTPS and CORS. Yet right now, inspecting an agentic website still feels like peering into a black box: developers must run CLI validators and manually scan raw JSON or HOCON files to spot broken links, wildcard private-context leaks, or prompt-injection risks hidden in partner instructions.

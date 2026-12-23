@@ -1,94 +1,38 @@
-// Records a genuine real-browser demo video (< 2 min, 1440x900 H.264/AAC MP4)
-// of live https://glassbox.kittenlabs.dev/ using Edge CDP screenshots,
-// msedge-tts voiceover (en-US-AvaMultilingualNeural), and ffmpeg.
-// Zero AI-generated video imagery: every frame is real browser footage.
+// Records a true continuous 30fps Stripe/Linear-style product reel (< 2 min, 1440x900 H.264/AAC)
+// of live https://glassbox.kittenlabs.dev/ using Edge CDP Page.startScreencast, smooth pointer
+// glides, click ripples, smooth scrolling, real typing, and understated lower-left captions.
+// Zero static slideshow cuts, zero robotic TTS, zero AI-generated video imagery.
 
 import { spawn, execFile } from "node:child_process";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TMP_DIR = path.join(ROOT, "demo", "tmp");
+const SC_DIR = path.join(TMP_DIR, "sc");
 const OUT_MP4 = path.join(ROOT, "demo", "glassbox-demo.mp4");
 const EDGE_PATH = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
 const FFMPEG_PATH = "C:\\Users\\yefan\\.gemini\\antigravity\\scratch\\.tools\\ffmpeg\\node_modules\\ffmpeg-static\\ffmpeg.exe";
-const TTS_ENTRY = "C:\\Users\\yefan\\.gemini\\antigravity\\scratch\\.tools\\tts\\node_modules\\msedge-tts\\dist\\index.js";
 const TARGET_URL = "https://glassbox.kittenlabs.dev/";
-const CDP_PORT = 9233;
+const CDP_PORT = 9239;
 const VIEW_W = 1440;
 const VIEW_H = 900;
 
-const SCENES = [
-  {
-    id: "01_intro",
-    text: "Meet Glassbox: browser-native DevTools for the Open Agentic Web. Opening the live site runs a self-audit over HTTPS and CORS, scoring 100 out of 100 with all 21 Stage 1 checks passing and zero security threats.",
-  },
-  {
-    id: "02_ecosystem_mcp",
-    text: "Glassbox works on real ecosystem sites right away. Clicking worldwideagenticweb dot org audits the official challenge site live: 100 A plus, 21 of 21 passing, and its read_homepage MCP endpoint mapped in column three.",
-  },
-  {
-    id: "03_vulnlab",
-    text: "Next, let us scan VulnLab, our live red-team target. Glassbox drops the score to zero F, flags all nine failing rules, and pins prompt injection, open peer policy, wildcard sly data, circular links, and a synthetic key at the top.",
-  },
-  {
-    id: "04_fixes_badge_compare",
-    text: "Fixes and Badge gives copy-ready patches, a SHA-256 SVG badge, and a drop-in glassbox-badge Web Component any site can embed in one line. Compare contrasts HarborHub at 100 A plus against VulnLab at 0 F.",
-  },
-  {
-    id: "05_partner_runtime",
-    text: "HarborHub passes Stage 1 and shares read-only tools across origins. Below the studio, Glassbox embeds the unmodified reference runtime with three agents and five grounded actions. Visitor API keys never leave the browser.",
-  },
-  {
-    id: "06_wrap",
-    text: "Everything runs client-side with zero server keys. Both Glassbox and HarborHub pass the official Stage 1 validator on live HTTPS URLs. Try it at glassbox dot kittenlabs dot dev.",
-  },
-];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function getAudioDuration(mp3Path) {
-  try {
-    await execFileAsync(FFMPEG_PATH, ["-i", mp3Path]);
-  } catch (err) {
-    const out = String(err.stderr || "");
-    const match = out.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
-    if (match) {
-      return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
-    }
-  }
-  throw new Error(`Could not determine duration for ${mp3Path}`);
-}
-
-async function synthesizeScenes() {
-  const { MsEdgeTTS, OUTPUT_FORMAT } = await import(pathToFileURL(TTS_ENTRY).href);
-  const results = [];
-  for (const scene of SCENES) {
-    const sceneDir = path.join(TMP_DIR, "audio", scene.id);
-    await mkdir(sceneDir, { recursive: true });
-    const tts = new MsEdgeTTS();
-    await tts.setMetadata("en-US-AvaMultilingualNeural", OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
-    const { audioFilePath } = await tts.toFile(sceneDir, scene.text);
-    const duration = await getAudioDuration(audioFilePath);
-    results.push({ ...scene, audioPath: audioFilePath, duration: duration + 0.35 });
-    console.log(`[tts] ${scene.id}: ${duration.toFixed(2)}s`);
-  }
-  const total = results.reduce((sum, s) => sum + s.duration, 0);
-  console.log(`[tts] Total planned duration: ${total.toFixed(2)}s`);
-  return results;
-}
-
-class CdpClient {
+class CdpScreencast {
   constructor(wsUrl) {
     this.ws = new WebSocket(wsUrl);
     this.nextId = 1;
     this.pending = new Map();
+    this.frames = [];
+    this.frameIndex = 0;
+    this.recording = false;
+    this.writeChain = Promise.resolve();
   }
 
   async open() {
@@ -98,6 +42,21 @@ class CdpClient {
     });
     this.ws.addEventListener("message", (event) => {
       const msg = JSON.parse(String(event.data));
+      if (msg.method === "Page.screencastFrame" && this.recording) {
+        const ts = performance.now();
+        const { data, sessionId } = msg.params || {};
+        this.sendFireAndForget("Page.screencastFrameAck", { sessionId });
+        if (data) {
+          this.frameIndex += 1;
+          const fileName = `f_${String(this.frameIndex).padStart(6, "0")}.png`;
+          const filePath = path.join(SC_DIR, fileName);
+          this.frames.push({ filePath, ts });
+          this.writeChain = this.writeChain.then(() =>
+            writeFile(filePath, Buffer.from(data, "base64"))
+          );
+        }
+        return;
+      }
       if (msg.id && this.pending.has(msg.id)) {
         const { resolve, reject } = this.pending.get(msg.id);
         this.pending.delete(msg.id);
@@ -105,6 +64,12 @@ class CdpClient {
         else resolve(msg.result);
       }
     });
+  }
+
+  sendFireAndForget(method, params = {}) {
+    try {
+      this.ws.send(JSON.stringify({ id: this.nextId++, method, params }));
+    } catch {}
   }
 
   send(method, params = {}) {
@@ -127,9 +92,24 @@ class CdpClient {
     return res.result?.value;
   }
 
-  async screenshot(outPath) {
-    const res = await this.send("Page.captureScreenshot", { format: "png" });
-    await writeFile(outPath, Buffer.from(res.data, "base64"));
+  async startRecording() {
+    this.frames = [];
+    this.frameIndex = 0;
+    this.recording = true;
+    await this.send("Page.startScreencast", {
+      format: "png",
+      maxWidth: VIEW_W,
+      maxHeight: VIEW_H,
+      everyNthFrame: 1,
+    });
+  }
+
+  async stopRecording() {
+    this.recording = false;
+    try {
+      await this.send("Page.stopScreencast");
+    } catch {}
+    await this.writeChain;
   }
 
   close() {
@@ -152,50 +132,221 @@ async function waitForCdpTarget() {
   throw new Error("Edge CDP target did not become ready in time.");
 }
 
-async function encodeTimedFrames(sceneDir, frameSpecs, audioPath, totalDuration, outPath) {
-  // frameSpecs: [{ filePath, weight }]
-  const totalWeight = frameSpecs.reduce((s, f) => s + f.weight, 0);
-  const concatLines = [];
-  for (const spec of frameSpecs) {
-    const dur = (totalDuration * spec.weight) / totalWeight;
-    concatLines.push(`file '${spec.filePath.replace(/\\/g, "/")}'`);
-    concatLines.push(`duration ${dur.toFixed(3)}`);
+const OVERLAY_SCRIPT = `(() => {
+  if (window.__gbReel) return;
+  const style = document.createElement("style");
+  style.textContent = \`
+    #gb-reel-cursor {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 24px;
+      height: 24px;
+      z-index: 999999;
+      pointer-events: none;
+      transform: translate3d(720px, 420px, 0);
+      filter: drop-shadow(0 2px 5px rgba(15, 23, 42, 0.35));
+      will-change: transform;
+    }
+    .gb-reel-ripple {
+      position: fixed;
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      border: 2.5px solid #2563eb;
+      background: rgba(37, 99, 235, 0.16);
+      z-index: 999998;
+      pointer-events: none;
+      transform: translate(-50%, -50%) scale(0.35);
+      opacity: 0.95;
+      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.38s ease;
+    }
+    #gb-reel-pill {
+      position: fixed;
+      left: 24px;
+      bottom: 24px;
+      z-index: 999997;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(8px);
+      color: #f8fafc;
+      font: 600 20px/1.25 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+      letter-spacing: -0.015em;
+      padding: 13px 22px;
+      border-radius: 999px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.26);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.28s ease, transform 0.28s ease;
+    }
+    #gb-reel-pill.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    #gb-reel-pill i {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      background: #38bdf8;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+  \`;
+  document.head.appendChild(style);
+
+  const cursor = document.createElement("div");
+  cursor.id = "gb-reel-cursor";
+  cursor.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M5 3L19 11.2L12.4 12.6L9.6 19.5L5 3Z" fill="#0f172a" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  document.body.appendChild(cursor);
+
+  const pill = document.createElement("div");
+  pill.id = "gb-reel-pill";
+  pill.innerHTML = '<i></i><span id="gb-reel-pill-text"></span>';
+  document.body.appendChild(pill);
+
+  let cx = 720;
+  let cy = 420;
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+  function setCursor(x, y) {
+    cx = x;
+    cy = y;
+    cursor.style.transform = \`translate3d(\${x.toFixed(1)}px, \${y.toFixed(1)}px, 0)\`;
   }
-  // ffmpeg concat demuxer requires repeating the final image path
-  const last = frameSpecs[frameSpecs.length - 1];
-  concatLines.push(`file '${last.filePath.replace(/\\/g, "/")}'`);
 
-  const listPath = path.join(sceneDir, "frames.txt");
-  await writeFile(listPath, `${concatLines.join("\n")}\n`, "utf8");
+  window.__gbReel = {
+    setPill(text) {
+      const span = document.getElementById("gb-reel-pill-text");
+      if (!text) {
+        pill.classList.remove("show");
+        return;
+      }
+      if (span) span.textContent = text;
+      pill.classList.add("show");
+    },
+    async moveToXY(tx, ty, durationMs = 560) {
+      const sx = cx;
+      const sy = cy;
+      const start = performance.now();
+      return new Promise((resolve) => {
+        const step = (now) => {
+          const p = Math.min(1, (now - start) / durationMs);
+          const e = ease(p);
+          setCursor(sx + (tx - sx) * e, sy + (ty - sy) * e);
+          if (p < 1) requestAnimationFrame(step);
+          else resolve(true);
+        };
+        requestAnimationFrame(step);
+      });
+    },
+    async moveTo(selector, durationMs = 580) {
+      const el = document.querySelector(selector);
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      const tx = Math.max(8, Math.min(window.innerWidth - 20, r.left + r.width / 2));
+      const ty = Math.max(8, Math.min(window.innerHeight - 20, r.top + r.height / 2));
+      await this.moveToXY(tx, ty, durationMs);
+      return true;
+    },
+    async ripple(x = cx, y = cy) {
+      const ring = document.createElement("div");
+      ring.className = "gb-reel-ripple";
+      ring.style.left = \`\${x}px\`;
+      ring.style.top = \`\${y}px\`;
+      document.body.appendChild(ring);
+      requestAnimationFrame(() => {
+        ring.style.transform = "translate(-50%, -50%) scale(1.9)";
+        ring.style.opacity = "0";
+      });
+      setTimeout(() => ring.remove(), 420);
+    },
+    async click(selector, durationMs = 560) {
+      const el = document.querySelector(selector);
+      if (!el) return false;
+      await this.moveTo(selector, durationMs);
+      await this.ripple(cx, cy);
+      await new Promise((r) => setTimeout(r, 90));
+      el.click();
+      return true;
+    },
+    async smoothScrollTo(targetY, durationMs = 760) {
+      const sy = window.scrollY;
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const ty = Math.max(0, Math.min(maxScroll, targetY));
+      const start = performance.now();
+      return new Promise((resolve) => {
+        const step = (now) => {
+          const p = Math.min(1, (now - start) / durationMs);
+          const e = ease(p);
+          window.scrollTo(0, sy + (ty - sy) * e);
+          if (p < 1) requestAnimationFrame(step);
+          else resolve(true);
+        };
+        requestAnimationFrame(step);
+      });
+    },
+    async smoothScrollToEl(selector, offsetPx = 76, durationMs = 760) {
+      const el = document.querySelector(selector);
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      await this.smoothScrollTo(window.scrollY + r.top - offsetPx, durationMs);
+      return true;
+    },
+    async typeText(selector, text, charMs = 24) {
+      const el = document.querySelector(selector);
+      if (!el) return false;
+      await this.click(selector, 460);
+      el.focus();
+      el.value = "";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      for (const ch of text) {
+        el.value += ch;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        await new Promise((r) => setTimeout(r, charMs));
+      }
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    },
+  };
+  return true;
+})()`;
 
-  await execFileAsync(FFMPEG_PATH, [
-    "-y",
-    "-f", "concat",
-    "-safe", "0",
-    "-i", listPath,
-    "-i", audioPath,
-    "-vf", `scale=${VIEW_W}:${VIEW_H}:flags=lanczos,format=yuv420p`,
-    "-c:v", "libx264",
-    "-preset", "medium",
-    "-crf", "20",
-    "-r", "30",
-    "-c:a", "aac",
-    "-b:a", "128k",
-    "-ar", "44100",
-    "-t", totalDuration.toFixed(3),
-    "-movflags", "+faststart",
-    outPath,
-  ]);
+async function getVideoDuration(mp4Path) {
+  try {
+    await execFileAsync(FFMPEG_PATH, ["-i", mp4Path]);
+  } catch (err) {
+    const out = String(err.stderr || "");
+    const match = out.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+    if (match) {
+      return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+    }
+  }
+  throw new Error(`Could not determine duration for ${mp4Path}`);
+}
+
+async function waitForSelectorText(cdp, selector, regexSource, timeoutMs = 10000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const ok = await cdp.eval(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      return Boolean(el && new RegExp(${JSON.stringify(regexSource)}, "i").test(el.innerText || el.textContent || ""));
+    })()`);
+    if (ok) return true;
+    await sleep(160);
+  }
+  return false;
 }
 
 async function run() {
   await rm(TMP_DIR, { recursive: true, force: true });
-  await mkdir(path.join(TMP_DIR, "frames"), { recursive: true });
-  await mkdir(path.join(TMP_DIR, "clips"), { recursive: true });
+  await mkdir(SC_DIR, { recursive: true });
   await mkdir(path.dirname(OUT_MP4), { recursive: true });
 
-  const scenes = await synthesizeScenes();
-  const profileDir = path.join(os.tmpdir(), `glassbox-demo-edge-${Date.now()}`);
+  const profileDir = path.join(os.tmpdir(), `glassbox-reel-${Date.now()}`);
   await mkdir(profileDir, { recursive: true });
 
   const edge = spawn(EDGE_PATH, [
@@ -210,14 +361,13 @@ async function run() {
     "about:blank",
   ], { stdio: "ignore" });
 
-  const clipPaths = [];
   let cdp = null;
-
   try {
     const wsUrl = await waitForCdpTarget();
-    cdp = new CdpClient(wsUrl);
+    cdp = new CdpScreencast(wsUrl);
     await cdp.open();
     await cdp.send("Page.enable");
+    await cdp.send("Runtime.enable");
     await cdp.send("Emulation.setDeviceMetricsOverride", {
       width: VIEW_W,
       height: VIEW_H,
@@ -225,142 +375,165 @@ async function run() {
       mobile: false,
     });
 
-    const capture = async (name) => {
-      const p = path.join(TMP_DIR, "frames", `${name}.png`);
-      await cdp.screenshot(p);
-      console.log(`[cdp] captured ${name}.png`);
-      return p;
-    };
-
-    // Navigate to live production Glassbox
     await cdp.send("Page.navigate", { url: TARGET_URL });
-    await sleep(3200);
-    await cdp.eval(`window.scrollTo(0, 0)`);
-    await sleep(400);
+    await waitForSelectorText(cdp, "#trust-score-val", "100", 12000);
+    await sleep(500);
+    await cdp.eval(OVERLAY_SCRIPT);
 
-    // Scene 1: Intro & 100 A+ Self-Audit
-    const s1a = await capture("s1_hero_verdict");
-    await cdp.eval(`window.scrollTo(0, 120)`);
-    await sleep(300);
-    const s1b = await capture("s1_verdict_focus");
-    const c1 = path.join(TMP_DIR, "clips", "01.mp4");
-    await encodeTimedFrames(path.join(TMP_DIR, "clips"), [
-      { filePath: s1a, weight: 0.65 },
-      { filePath: s1b, weight: 0.35 },
-    ], scenes[0].audioPath, scenes[0].duration, c1);
-    clipPaths.push(c1);
+    console.log("[reel] Starting continuous CDP screencast...");
+    await cdp.startRecording();
+    const t0 = Date.now();
 
-    // Scene 2: Live Ecosystem Audit (worldwideagenticweb.org + MCP card)
-    await cdp.eval(`window.scrollTo(0, 0)`);
-    await sleep(300);
-    await cdp.eval(`document.querySelector('[data-eco-url="https://worldwideagenticweb.org/"]')?.click()`);
-    await sleep(3200);
-    await cdp.eval(`document.querySelector('#verdict').scrollIntoView({ behavior: 'instant', block: 'start' })`);
-    await sleep(450);
-    const s2a = await capture("s2_wwaw_verdict_topology");
-    await cdp.eval(`document.querySelector('[data-node-id^="mcp:"]')?.click()`);
-    await sleep(350);
-    await cdp.eval(`document.querySelector('#workspace').scrollIntoView({ behavior: 'instant', block: 'start' })`);
-    await sleep(300);
-    const s2b = await capture("s2_wwaw_mcp_drawer");
-    const c2 = path.join(TMP_DIR, "clips", "02.mp4");
-    await encodeTimedFrames(path.join(TMP_DIR, "clips"), [
-      { filePath: s2a, weight: 0.58 },
-      { filePath: s2b, weight: 0.42 },
-    ], scenes[1].audioPath, scenes[1].duration, c2);
-    clipPaths.push(c2);
+    // Keep compositor breathing smoothly during pauses by nudging nothing heavy
+    const setPill = (text) => cdp.eval(`window.__gbReel.setPill(${JSON.stringify(text)})`);
+    const moveTo = (sel, ms = 580) => cdp.eval(`window.__gbReel.moveTo(${JSON.stringify(sel)}, ${ms})`);
+    const click = (sel, ms = 560) => cdp.eval(`window.__gbReel.click(${JSON.stringify(sel)}, ${ms})`);
+    const scrollTo = (y, ms = 780) => cdp.eval(`window.__gbReel.smoothScrollTo(${y}, ${ms})`);
+    const scrollEl = (sel, offset = 76, ms = 780) => cdp.eval(`window.__gbReel.smoothScrollToEl(${JSON.stringify(sel)}, ${offset}, ${ms})`);
+    const typeText = (sel, text, charMs = 24) => cdp.eval(`window.__gbReel.typeText(${JSON.stringify(sel)}, ${JSON.stringify(text)}, ${charMs})`);
 
-    // Scene 3: VulnLab Red-Team Scan
-    await cdp.eval(`document.querySelector('#drawer-close')?.click(); window.scrollTo(0, 0);`);
-    await sleep(300);
-    await cdp.eval(`document.querySelector('.scenario-card.vuln')?.click()`);
+    // Act 1: Live Self-Audit & 4-Column Swimlane Map (~14s)
+    await setPill("Live browser self-audit · 100 A+ (21/21 Stage 1)");
     await sleep(2200);
-    await cdp.eval(`document.querySelector('#verdict').scrollIntoView({ behavior: 'instant', block: 'start' })`);
-    await sleep(400);
-    const s3a = await capture("s3_vuln_verdict");
-    await cdp.eval(`document.querySelector('#workspace').scrollIntoView({ behavior: 'instant', block: 'start' })`);
-    await sleep(400);
-    const s3b = await capture("s3_vuln_topology");
-    await cdp.eval(`document.querySelector('[data-tab-btn="audit"]')?.click(); document.querySelector('#workspace').scrollIntoView({ behavior: 'instant', block: 'start' });`);
-    await sleep(400);
-    const s3c = await capture("s3_vuln_checks");
-    const c3 = path.join(TMP_DIR, "clips", "03.mp4");
-    await encodeTimedFrames(path.join(TMP_DIR, "clips"), [
-      { filePath: s3a, weight: 0.34 },
-      { filePath: s3b, weight: 0.33 },
-      { filePath: s3c, weight: 0.33 },
-    ], scenes[2].audioPath, scenes[2].duration, c3);
-    clipPaths.push(c3);
+    await moveTo("#trust-score-val", 700);
+    await sleep(900);
+    await moveTo("#s1-summary-val", 520);
+    await sleep(1100);
+    await scrollEl("#workspace", 72, 950);
+    await sleep(1100);
+    await moveTo('[data-node-id="agent:glassbox_director"]', 650);
+    await sleep(900);
+    await moveTo('[data-node-id="tool:website_publish_trust_attestation"]', 700);
+    await sleep(1300);
 
-    // Scene 4: Fixes, SHA-256 Badge & Side-by-Side Compare
-    await cdp.eval(`document.querySelector('[data-tab-btn="badge"]')?.click(); document.querySelector('#workspace').scrollIntoView({ behavior: 'instant', block: 'start' });`);
+    // Act 2: Live Ecosystem Check -> worldwideagenticweb.org MCP (~18s)
+    await scrollTo(0, 820);
+    await setPill("Live ecosystem check: worldwideagenticweb.org (MCP)");
+    await sleep(600);
+    await click('[data-eco-url="https://worldwideagenticweb.org/"]', 620);
+    await waitForSelectorText(cdp, "#verdict-host", "worldwideagenticweb", 12000);
+    await sleep(900);
+    await scrollEl("#verdict", 72, 760);
+    await sleep(1500);
+    await scrollEl("#workspace", 72, 700);
+    await sleep(600);
+    await click('[data-node-id^="mcp:"]', 620);
+    await sleep(900);
+    await scrollEl("#node-drawer", 220, 680);
+    await sleep(2200);
+    await click("#drawer-close", 520);
     await sleep(500);
-    const s4a = await capture("s4_fixes_badge");
-    await cdp.eval(`document.querySelector('#publish-badge-btn')?.click()`);
+
+    // Act 3: VulnLab Red-Team -> Audit Checks -> Unified .patch & <glassbox-badge> (~22s)
+    await scrollTo(0, 760);
+    await setPill("Red-team benchmark: VulnLab (6 planted flaws)");
     await sleep(500);
-    const s4b = await capture("s4_published_attestation");
-    await cdp.eval(`document.querySelector('#quick-compare-btn')?.click()`);
+    await click(".scenario-card.vuln", 600);
+    await waitForSelectorText(cdp, "#trust-score-val", "^0$", 10000);
+    await sleep(1100);
+    await scrollEl("#verdict", 72, 720);
     await sleep(1800);
-    await cdp.eval(`document.querySelector('#workspace').scrollIntoView({ behavior: 'instant', block: 'start' })`);
-    await sleep(400);
-    const s4c = await capture("s4_compare");
-    const c4 = path.join(TMP_DIR, "clips", "04.mp4");
-    await encodeTimedFrames(path.join(TMP_DIR, "clips"), [
-      { filePath: s4a, weight: 0.32 },
-      { filePath: s4b, weight: 0.28 },
-      { filePath: s4c, weight: 0.40 },
-    ], scenes[3].audioPath, scenes[3].duration, c4);
-    clipPaths.push(c4);
-
-    // Scene 5: Clean Partner HarborHub & BYOK Runtime
-    await cdp.eval(`document.querySelectorAll('.scenario-card')[1]?.click();`);
-    await sleep(1600);
-    await cdp.eval(`document.querySelector('#verdict').scrollIntoView({ behavior: 'instant', block: 'start' })`);
-    await sleep(300);
-    const s5a = await capture("s5_harbor_verdict");
-    await cdp.eval(`document.querySelector('#assistant').scrollIntoView({ behavior: 'instant', block: 'start' })`);
-    await sleep(500);
-    const s5b = await capture("s5_runtime_top");
-    await cdp.eval(`document.querySelector('[data-ns-slot="settings"]')?.scrollIntoView({ behavior: 'instant', block: 'center' })`);
-    await sleep(400);
-    const s5c = await capture("s5_runtime_chat");
-    const c5 = path.join(TMP_DIR, "clips", "05.mp4");
-    await encodeTimedFrames(path.join(TMP_DIR, "clips"), [
-      { filePath: s5a, weight: 0.34 },
-      { filePath: s5b, weight: 0.36 },
-      { filePath: s5c, weight: 0.30 },
-    ], scenes[4].audioPath, scenes[4].duration, c5);
-    clipPaths.push(c5);
-
-    // Scene 6: Back to Glassbox 100 A+ Wrap
-    await cdp.eval(`document.querySelectorAll('.scenario-card')[0]?.click(); document.querySelector('[data-tab-btn="topology"]')?.click(); window.scrollTo(0, 0);`);
+    await scrollEl("#workspace", 72, 720);
+    await sleep(2200);
+    await click('[data-tab-btn="audit"]', 560);
+    await sleep(2200);
+    await setPill("Unified git apply .patch + live <glassbox-badge>");
+    await click('[data-tab-btn="badge"]', 560);
+    await sleep(900);
+    await moveTo("#download-patch-btn", 620);
+    await sleep(900);
+    await click("#publish-badge-btn", 600);
+    await sleep(1300);
+    await moveTo("#live-badge-widget", 650);
     await sleep(1400);
-    const s6a = await capture("s6_wrap");
-    const c6 = path.join(TMP_DIR, "clips", "06.mp4");
-    await encodeTimedFrames(path.join(TMP_DIR, "clips"), [
-      { filePath: s6a, weight: 1 },
-    ], scenes[5].audioPath, scenes[5].duration, c6);
-    clipPaths.push(c6);
+    await moveTo("#copy-embed-btn", 500);
+    await sleep(800);
 
-    // Concatenate all 6 clips
-    const concatListPath = path.join(TMP_DIR, "clips.txt");
-    await writeFile(
-      concatListPath,
-      `${clipPaths.map((p) => `file '${p.replace(/\\/g, "/")}'`).join("\n")}\n`,
-      "utf8"
-    );
+    // Act 4: Consent Replay — Decline (0 calls) vs Live ActionBridge Approve vs Policy Gate (~24s)
+    await setPill("Consent Replay: Decline vs. live ActionBridge call");
+    await scrollEl("#workspace", 72, 680);
+    await click('[data-tab-btn="replay"]', 560);
+    await sleep(1100);
+    await click("#replay-decline-btn", 620);
+    await waitForSelectorText(cdp, "#replay-log", "DECLINED_BY_VISITOR", 6000);
+    await sleep(2000);
+    await setPill("Real cross-origin MessageChannel call to HarborHub");
+    await click("#replay-approve-btn", 640);
+    await waitForSelectorText(cdp, "#replay-log", "Pier A, Slip 04", 12000);
+    await sleep(2000);
+    await setPill("Pre-dispatch policy gate blocks unsafe VulnLab call");
+    await click("#replay-block-btn", 660);
+    await waitForSelectorText(cdp, "#replay-log", "BLOCKED_BEFORE_DISPATCH", 10000);
+    await sleep(900);
+    await scrollEl("#replay-log", 120, 820);
+    await sleep(2800);
+
+    // Act 5: Free-form 2-URL Compare + BYOK Runtime + Clean Wrap (~18s)
+    await setPill("Free-form 2-URL Compare & JSON audit export");
+    await scrollEl("#workspace", 72, 760);
+    await click('[data-tab-btn="compare"]', 560);
+    await sleep(700);
+    await typeText("#compare-url-a", "https://worldwideagenticweb.org/", 22);
+    await sleep(300);
+    await click('#compare-form button[type="submit"]', 520);
+    await waitForSelectorText(cdp, "#compare-output", "worldwideagenticweb", 10000);
+    await sleep(2400);
+    await setPill("Direct BYOK runtime · zero keys touch our server");
+    await scrollEl("#assistant", 72, 920);
+    await sleep(2200);
+    await setPill("Glassbox · glassbox.kittenlabs.dev");
+    await scrollTo(0, 860);
+    await click(".scenario-card", 600);
+    await waitForSelectorText(cdp, "#trust-score-val", "100", 8000);
+    await sleep(2600);
+
+    const wallSec = (Date.now() - t0) / 1000;
+    await cdp.stopRecording();
+    console.log(`[reel] Captured ${cdp.frames.length} screencast frames over ${wallSec.toFixed(1)}s`);
+
+    if (cdp.frames.length < 30) {
+      throw new Error(`Too few screencast frames captured (${cdp.frames.length}).`);
+    }
+
+    // Build variable-duration concat list from real wall-clock timestamps
+    const concatLines = [];
+    for (let i = 0; i < cdp.frames.length; i += 1) {
+      const cur = cdp.frames[i];
+      const next = cdp.frames[i + 1];
+      const durSec = next
+        ? Math.max(0.016, Math.min(8.0, (next.ts - cur.ts) / 1000))
+        : 1.4;
+      concatLines.push(`file '${cur.filePath.replace(/\\/g, "/")}'`);
+      concatLines.push(`duration ${durSec.toFixed(4)}`);
+    }
+    const last = cdp.frames[cdp.frames.length - 1];
+    concatLines.push(`file '${last.filePath.replace(/\\/g, "/")}'`);
+
+    const listPath = path.join(TMP_DIR, "screencast.txt");
+    await writeFile(listPath, `${concatLines.join("\n")}\n`, "utf8");
+
+    console.log("[reel] Encoding 1440x900 30fps H.264/AAC MP4 with ffmpeg...");
     await execFileAsync(FFMPEG_PATH, [
       "-y",
       "-f", "concat",
       "-safe", "0",
-      "-i", concatListPath,
-      "-c", "copy",
+      "-i", listPath,
+      "-f", "lavfi",
+      "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+      "-vf", `scale=${VIEW_W}:${VIEW_H}:flags=lanczos,fps=30,format=yuv420p`,
+      "-c:v", "libx264",
+      "-preset", "medium",
+      "-crf", "19",
+      "-pix_fmt", "yuv420p",
+      "-c:a", "aac",
+      "-b:a", "128k",
+      "-shortest",
       "-movflags", "+faststart",
       OUT_MP4,
-    ]);
+    ], { maxBuffer: 1024 * 1024 * 16 });
 
-    const finalDur = await getAudioDuration(OUT_MP4);
-    console.log(`\n[done] Wrote ${OUT_MP4} (duration: ${finalDur.toFixed(2)}s)`);
+    const finalDur = await getVideoDuration(OUT_MP4);
+    console.log(`[done] Wrote ${OUT_MP4} (duration: ${finalDur.toFixed(2)}s, frames: ${cdp.frames.length})`);
   } finally {
     if (cdp) cdp.close();
     try { edge.kill(); } catch {}
